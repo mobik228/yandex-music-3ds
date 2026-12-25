@@ -581,6 +581,10 @@ int main() {
                     selected = std::min(selected + 1, static_cast<int>(tracks.size()) - 1);
                 }
                 if (repeat & (KEY_DUP | KEY_CPAD_UP)) selected = std::max(selected - 1, 0);
+                if (repeat & (KEY_DRIGHT | KEY_CPAD_RIGHT)) {
+                    selected = std::min(selected + 6, static_cast<int>(tracks.size()) - 1);
+                }
+                if (repeat & (KEY_DLEFT | KEY_CPAD_LEFT)) selected = std::max(selected - 6, 0);
                 if (selected < scroll) scroll = selected;
                 if (selected >= scroll + 6) scroll = selected - 5;
 

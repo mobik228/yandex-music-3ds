@@ -8,6 +8,7 @@
 #include <mbedtls/base64.h>
 #include <mbedtls/md.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -246,7 +247,6 @@ bool YandexApi::loadLikedTracks(std::vector<Track>& tracks, std::string& error) 
         if (id.empty()) continue;
         const std::string albumId = stringField(item, "albumId");
         ids.push_back(albumId.empty() ? id : id + ":" + albumId);
-        if (ids.size() >= 100) break;
     }
     cJSON_Delete(root);
 
@@ -256,42 +256,46 @@ bool YandexApi::loadLikedTracks(std::vector<Track>& tracks, std::string& error) 
         return true;
     }
 
-    CURL* curl = curl_easy_init();
-    if (!curl) {
-        error = "Cannot initialize HTTP";
-        return false;
-    }
-    std::string form;
-    for (const std::string& id : ids) {
-        if (!form.empty()) form += '&';
-        form += "track-ids=" + Network::escape(curl, id);
-    }
-    curl_easy_cleanup(curl);
-    form += "&with-positions=true";
-
-    const Network::Response details = Network::postForm(std::string(API_BASE) + "/tracks", form, {
-        {"Authorization", "OAuth " + m_token},
-        {"Accept-Language", m_language},
-    });
-    if (!details.ok()) {
-        error = responseError(details);
-        return false;
-    }
-
-    root = cJSON_Parse(details.body.c_str());
-    if (!root) {
-        error = "Invalid track details response";
-        return false;
-    }
-    const cJSON* detail = nullptr;
-    cJSON_ArrayForEach(detail, payload(root)) {
-        Track track = parseTrack(detail);
-        const cJSON* available = cJSON_GetObjectItemCaseSensitive(detail, "available");
-        if (!track.id.empty() && !track.title.empty() && !cJSON_IsFalse(available)) {
-            loaded.push_back(std::move(track));
+    constexpr size_t BATCH_SIZE = 100;
+    for (size_t offset = 0; offset < ids.size(); offset += BATCH_SIZE) {
+        CURL* curl = curl_easy_init();
+        if (!curl) {
+            error = "Cannot initialize HTTP";
+            return false;
         }
+        std::string form;
+        const size_t end = std::min(offset + BATCH_SIZE, ids.size());
+        for (size_t i = offset; i < end; ++i) {
+            if (!form.empty()) form += '&';
+            form += "track-ids=" + Network::escape(curl, ids[i]);
+        }
+        curl_easy_cleanup(curl);
+        form += "&with-positions=true";
+
+        const Network::Response details = Network::postForm(std::string(API_BASE) + "/tracks", form, {
+            {"Authorization", "OAuth " + m_token},
+            {"Accept-Language", m_language},
+        });
+        if (!details.ok()) {
+            error = responseError(details);
+            return false;
+        }
+
+        root = cJSON_Parse(details.body.c_str());
+        if (!root) {
+            error = "Invalid track details response";
+            return false;
+        }
+        const cJSON* detail = nullptr;
+        cJSON_ArrayForEach(detail, payload(root)) {
+            Track track = parseTrack(detail);
+            const cJSON* available = cJSON_GetObjectItemCaseSensitive(detail, "available");
+            if (!track.id.empty() && !track.title.empty() && !cJSON_IsFalse(available)) {
+                loaded.push_back(std::move(track));
+            }
+        }
+        cJSON_Delete(root);
     }
-    cJSON_Delete(root);
     tracks.swap(loaded);
     return true;
 }

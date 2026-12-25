@@ -24,7 +24,7 @@
 ### Возможности
 
 - **Моя волна** на современных Rotor-сессиях с автоматической загрузкой следующих партий.
-- **Мне нравится** — первые 100 сохранённых треков с названиями, исполнителями и длительностью.
+- **Мне нравится** — все сохранённые треки с пакетной загрузкой по 100 и листанием по страницам.
 - Потоковое воспроизведение MP3 с основным и резервным endpoint.
 - Главное меню, пауза, переключение треков и автоматическое продолжение.
 - Вход через телефон с поддержкой push-подтверждения и 2FA.
@@ -80,7 +80,8 @@ SD:/
 
 | Кнопка | Действие |
 | --- | --- |
-| Стрелки / Circle Pad | Выбор раздела или трека |
+| Стрелки / Circle Pad вверх/вниз | Выбор раздела или трека |
+| Влево / вправо в списке | Переход на 6 треков назад / вперёд |
 | A | Открыть / играть / войти через телефон / редактировать токен |
 | X | Пауза / подтвердить вход по токену |
 | L / R | Предыдущий / следующий трек |
@@ -150,7 +151,7 @@ A native homebrew client that connects directly from a Nintendo 3DS to Yandex Mu
 ### Features
 
 - **My Wave** using modern Rotor sessions with automatic batch continuation.
-- **Liked tracks** — the first 100 saved tracks with titles, artists and durations.
+- **Liked tracks** — all saved tracks with batches of 100 and page-based navigation.
 - MP3 playback with primary and fallback file-info endpoints.
 - Main menu, pause, track switching and automatic playback continuation.
 - Phone sign-in with push confirmation and 2FA support.
@@ -205,7 +206,8 @@ The code expires after five minutes. The 3DS continues automatically after confi
 
 | Button | Action |
 | --- | --- |
-| D-pad / Circle Pad | Select a section or track |
+| D-pad / Circle Pad up/down | Select a section or track |
+| Left / right in a track list | Move 6 tracks backward / forward |
 | A | Open / play / phone sign-in / edit token |
 | X | Pause / confirm token sign-in |
 | L / R | Previous / next track |
