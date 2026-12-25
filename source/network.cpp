@@ -97,8 +97,11 @@ Response get(const std::string& url, const std::map<std::string, std::string>& h
     return request(url, headers, nullptr);
 }
 
-Response postForm(const std::string& url, const std::string& form) {
-    return request(url, {{"Content-Type", "application/x-www-form-urlencoded"}}, &form);
+Response postForm(const std::string& url, const std::string& form,
+                  const std::map<std::string, std::string>& headers) {
+    std::map<std::string, std::string> allHeaders = headers;
+    allHeaders["Content-Type"] = "application/x-www-form-urlencoded";
+    return request(url, allHeaders, &form);
 }
 
 std::string escape(CURL* curl, const std::string& value) {

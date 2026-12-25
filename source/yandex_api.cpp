@@ -267,17 +267,59 @@ bool YandexApi::loadLikedTracks(std::vector<Track>& tracks, std::string& error) 
         return false;
     }
 
-    std::vector<Track> loaded;
+    std::vector<std::string> ids;
     const cJSON* item = nullptr;
     cJSON_ArrayForEach(item, items) {
-        const cJSON* value = cJSON_GetObjectItemCaseSensitive(item, "track");
-        if (!cJSON_IsObject(value)) value = item;
-        Track track = parseTrack(value);
-        const cJSON* available = cJSON_GetObjectItemCaseSensitive(value, "available");
+        const cJSON* fullTrack = cJSON_GetObjectItemCaseSensitive(item, "track");
+        const cJSON* source = cJSON_IsObject(fullTrack) ? fullTrack : item;
+        const std::string id = stringField(source, "id");
+        if (id.empty()) continue;
+        const std::string albumId = stringField(item, "albumId");
+        ids.push_back(albumId.empty() ? id : id + ":" + albumId);
+        if (ids.size() >= 100) break;
+    }
+    cJSON_Delete(root);
+
+    std::vector<Track> loaded;
+    if (ids.empty()) {
+        tracks.clear();
+        return true;
+    }
+
+    CURL* curl = curl_easy_init();
+    if (!curl) {
+        error = "Cannot initialize HTTP";
+        return false;
+    }
+    std::string form;
+    for (const std::string& id : ids) {
+        if (!form.empty()) form += '&';
+        form += "track-ids=" + Network::escape(curl, id);
+    }
+    curl_easy_cleanup(curl);
+    form += "&with-positions=true";
+
+    const Network::Response details = Network::postForm(std::string(API_BASE) + "/tracks", form, {
+        {"Authorization", "OAuth " + m_token},
+        {"Accept-Language", m_language},
+    });
+    if (!details.ok()) {
+        error = responseError(details);
+        return false;
+    }
+
+    root = cJSON_Parse(details.body.c_str());
+    if (!root) {
+        error = "Invalid track details response";
+        return false;
+    }
+    const cJSON* detail = nullptr;
+    cJSON_ArrayForEach(detail, payload(root)) {
+        Track track = parseTrack(detail);
+        const cJSON* available = cJSON_GetObjectItemCaseSensitive(detail, "available");
         if (!track.id.empty() && !track.title.empty() && !cJSON_IsFalse(available)) {
             loaded.push_back(std::move(track));
         }
-        if (loaded.size() >= 100) break;
     }
     cJSON_Delete(root);
     tracks.swap(loaded);

@@ -18,7 +18,8 @@ bool init();
 void shutdown();
 void configure(CURL* curl);
 Response get(const std::string& url, const std::map<std::string, std::string>& headers = {});
-Response postForm(const std::string& url, const std::string& form);
+Response postForm(const std::string& url, const std::string& form,
+                  const std::map<std::string, std::string>& headers = {});
 std::string escape(CURL* curl, const std::string& value);
 
 }
