@@ -156,7 +156,7 @@ void renderLogin(Ui& ui, const std::string& username, const std::string& passwor
     C2D_DrawRectSolid(8, 158, 0.2f, 304, 32, field == 2 ? ACCENT : PANEL);
     ui.text(18, 165, 0.45f, field == 2 ? C2D_Color32(0, 0, 0, 0xff) : TEXT,
             tr(language, "Войти", "Sign in"));
-    ui.text(8, 207, 0.34f, MUTED, tr(language, "SELECT English  B Назад", "SELECT Русский  B Back"));
+    ui.text(8, 207, 0.34f, MUTED, tr(language, "SELECT English  B Назад  L Токен", "SELECT Русский  B Back  L Token"));
     ui.end();
 }
 
@@ -463,7 +463,7 @@ int main() {
             if (down & KEY_B) {
                 wipe(tokenInput);
                 tokenScreen = false;
-                status = tr(language, "Капча. Y — телефон, L — токен", "Captcha required. Y — phone, L — OAuth token");
+                status = tr(language, "Войдите в аккаунт Яндекса", "Sign in to your Yandex account");
             }
         } else if (loginScreen) {
             if (repeat & KEY_DDOWN) loginField = std::min(loginField + 1, 2);
@@ -480,7 +480,7 @@ int main() {
             }
             if (down & KEY_X) performLogin();
             if (down & KEY_Y) startDeviceLogin();
-            if ((down & KEY_L) && captchaRequired) {
+            if (down & KEY_L) {
                 tokenScreen = true;
                 status = tr(language, "Введите токен из браузера", "Enter the token shown by your browser");
             }
