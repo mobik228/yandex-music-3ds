@@ -60,6 +60,13 @@ export INCLUDE := $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
 export LIBPATHS := $(foreach dir,$(LIBDIRS_DEVKITPRO),-L$(DEVKITPRO)/$(dir)/lib)
 export _3DSXDEPS := $(if $(NO_SMDH),,$(OUTPUT).smdh)
 
+ifeq ($(strip $(NO_SMDH)),)
+export _3DSXFLAGS += --smdh=$(CURDIR)/$(TARGET).smdh
+endif
+ifneq ($(strip $(ROMFS)),)
+export _3DSXFLAGS += --romfs=$(CURDIR)/$(ROMFS)
+endif
+
 .PHONY: $(BUILD) clean all
 
 all: $(BUILD) $(OBJDIRS)

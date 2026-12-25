@@ -257,11 +257,18 @@ int main() {
     int scroll = 0;
     int nowPlaying = -1;
 
-    romfsInit();
+    const Result romfsResult = romfsInit();
+    const bool romfsReady = R_SUCCEEDED(romfsResult);
+    if (!romfsReady) status = tr(language, "Не удалось открыть ресурсы приложения", "Could not open application resources");
     if (!Network::init()) status = tr(language, "Не удалось инициализировать сеть", "Network initialization failed");
     if (!player.init()) status = tr(language, "Не удалось инициализировать аудио", "Audio initialization failed");
 
     auto refresh = [&]() {
+        if (!romfsReady) {
+            loginScreen = true;
+            status = tr(language, "Ошибка RomFS. Переустановите приложение", "RomFS error. Reinstall the application");
+            return;
+        }
         player.stop();
         nowPlaying = -1;
         tracks.clear();
@@ -456,7 +463,7 @@ int main() {
     wipe(tokenInput);
     player.stop();
     Network::shutdown();
-    romfsExit();
+    if (romfsReady) romfsExit();
     C2D_TextBufDelete(ui.textBuffer);
     C2D_Fini();
     C3D_Fini();

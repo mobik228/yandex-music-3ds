@@ -3,6 +3,7 @@ build/
 *.3dsx
 *.elf
 *.map
+*.lst
 *.smdh
 session.dat
 token.txt
