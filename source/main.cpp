@@ -312,8 +312,6 @@ int main() {
     if (!romfsReady) status = tr(language, "Не удалось открыть ресурсы приложения", "Could not open application resources");
     renderAuth(ui, tr(language, "Запуск: сеть", "Startup: network"), language);
     if (!Network::init()) status = tr(language, "Не удалось инициализировать сеть", "Network initialization failed");
-    renderAuth(ui, tr(language, "Запуск: аудио", "Startup: audio"), language);
-    if (!player.init()) status = tr(language, "Не удалось инициализировать аудио", "Audio initialization failed");
 
     auto refresh = [&]() {
         if (!romfsReady) {
@@ -419,6 +417,11 @@ int main() {
         std::string error;
         if (!api.getMp3Url(tracks[index], url, error)) {
             status = error;
+            nowPlaying = -1;
+            return;
+        }
+        if (!player.init()) {
+            status = tr(language, "Не удалось инициализировать аудио", "Audio initialization failed");
             nowPlaying = -1;
             return;
         }
