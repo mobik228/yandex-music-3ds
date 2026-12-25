@@ -19,7 +19,7 @@ size_t writeBody(void* data, size_t size, size_t count, void* userData) {
 }
 
 Response request(const std::string& url, const std::map<std::string, std::string>& headers,
-                 const std::string* form) {
+                 const std::string* form, long timeoutSeconds) {
     Response response;
     CURL* curl = curl_easy_init();
     if (!curl) {
@@ -39,7 +39,7 @@ Response request(const std::string& url, const std::map<std::string, std::string
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headerList);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeBody);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, timeoutSeconds);
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
     if (form) {
         curl_easy_setopt(curl, CURLOPT_POST, 1L);
@@ -94,22 +94,23 @@ void configure(CURL* curl) {
     curl_easy_setopt(curl, CURLOPT_USERAGENT, "YandexMusic3DS/0.1");
 }
 
-Response get(const std::string& url, const std::map<std::string, std::string>& headers) {
-    return request(url, headers, nullptr);
+Response get(const std::string& url, const std::map<std::string, std::string>& headers,
+             long timeoutSeconds) {
+    return request(url, headers, nullptr, timeoutSeconds);
 }
 
 Response postForm(const std::string& url, const std::string& form,
                   const std::map<std::string, std::string>& headers) {
     std::map<std::string, std::string> allHeaders = headers;
     allHeaders["Content-Type"] = "application/x-www-form-urlencoded";
-    return request(url, allHeaders, &form);
+    return request(url, allHeaders, &form, 30);
 }
 
 Response postJson(const std::string& url, const std::string& json,
                   const std::map<std::string, std::string>& headers) {
     std::map<std::string, std::string> allHeaders = headers;
     allHeaders["Content-Type"] = "application/json";
-    return request(url, allHeaders, &json);
+    return request(url, allHeaders, &json, 30);
 }
 
 std::string escape(CURL* curl, const std::string& value) {

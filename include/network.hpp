@@ -18,7 +18,8 @@ struct Response {
 bool init();
 void shutdown();
 void configure(CURL* curl);
-Response get(const std::string& url, const std::map<std::string, std::string>& headers = {});
+Response get(const std::string& url, const std::map<std::string, std::string>& headers = {},
+             long timeoutSeconds = 30);
 Response postForm(const std::string& url, const std::string& form,
                   const std::map<std::string, std::string>& headers = {});
 Response postJson(const std::string& url, const std::string& json,

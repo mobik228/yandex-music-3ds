@@ -89,7 +89,10 @@ void AudioPlayer::downloadEntry(void* argument) {
 }
 
 void AudioPlayer::downloadLoop() {
-    Network::Response response = Network::get(m_url);
+    Network::Response response = Network::get(m_url, {}, 120);
+    if (response.transportError == CURLE_OPERATION_TIMEDOUT && !m_stop.load()) {
+        response = Network::get(m_url, {}, 120);
+    }
     if (!response.ok()) {
         m_errorCode = response.transportError != 0 ? response.transportError : 2000 + response.status;
         m_failed = true;
