@@ -103,43 +103,6 @@ Track parseTrack(const cJSON* value) {
 }
 }
 
-bool YandexApi::login(const std::string& username, const std::string& password,
-                      std::string& token, std::string& error) {
-    CURL* curl = curl_easy_init();
-    if (!curl) {
-        error = "Cannot initialize HTTP";
-        return false;
-    }
-    std::string escapedUsername = Network::escape(curl, username);
-    std::string escapedPassword = Network::escape(curl, password);
-    curl_easy_cleanup(curl);
-    if (escapedUsername.empty() || escapedPassword.empty()) {
-        error = "Username or password is empty";
-        return false;
-    }
-
-    std::string form = std::string("grant_type=password&client_id=") + OAUTH_CLIENT_ID +
-        "&client_secret=" + OAUTH_CLIENT_SECRET + "&username=" + escapedUsername + "&password=" + escapedPassword;
-    wipe(escapedPassword);
-    Network::Response response = Network::postForm("https://oauth.yandex.ru/token", form);
-    wipe(form);
-    if (!response.ok()) {
-        error = responseError(response);
-        wipe(response.body);
-        return false;
-    }
-
-    cJSON* root = cJSON_Parse(response.body.c_str());
-    token = stringField(root, "access_token");
-    cJSON_Delete(root);
-    wipe(response.body);
-    if (token.empty()) {
-        error = "OAuth access token is missing";
-        return false;
-    }
-    return true;
-}
-
 bool YandexApi::startDeviceLogin(DeviceLogin& login, std::string& error) {
     char deviceId[17];
     snprintf(deviceId, sizeof(deviceId), "%08x%08x", static_cast<unsigned int>(time(nullptr)),

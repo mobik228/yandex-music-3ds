@@ -130,33 +130,25 @@ std::string formatTime(int seconds) {
     return buffer;
 }
 
-void renderLogin(Ui& ui, const std::string& username, const std::string& password,
-                 int field, const std::string& status, Language language) {
+void renderAuth(Ui& ui, const std::string& status, Language language) {
     ui.begin();
     C2D_SceneBegin(ui.top);
     C2D_DrawRectSolid(0, 0, 0.2f, 400, 32, ACCENT);
     ui.text(12, 5, 0.55f, C2D_Color32(0, 0, 0, 0xff), tr(language, "Яндекс Музыка 3DS", "Yandex Music 3DS"));
     ui.text(12, 49, 0.58f, TEXT, tr(language, "Вход в аккаунт", "Account sign-in"));
-    ui.text(12, 84, 0.4f, MUTED, tr(language, "Пароль не сохраняется на SD-карте.", "Your password is never saved to the SD card."));
-    ui.text(12, 107, 0.4f, MUTED, tr(language, "После входа сохраняется только OAuth-токен.", "Only the OAuth token is saved after sign-in."));
-    ui.text(12, 145, 0.42f, TEXT, tr(language, "A — редактировать или войти", "A — edit a field or sign in"));
-    ui.text(12, 166, 0.42f, TEXT, tr(language, "X — войти сразу", "X — sign in immediately"));
-    ui.text(12, 188, 0.4f, ACCENT, tr(language, "Y — войти через телефон (push/2FA)", "Y — sign in with your phone (push/2FA)"));
+    ui.text(12, 88, 0.43f, ACCENT, tr(language, "Через телефон", "Sign in with your phone"));
+    ui.text(12, 117, 0.38f, MUTED, tr(language, "Код на ya.ru/device, push и 2FA", "Code at ya.ru/device, push and 2FA"));
+    ui.text(12, 158, 0.43f, TEXT, tr(language, "По OAuth-токену", "Using an OAuth token"));
     ui.text(12, 213, 0.4f, MUTED, status);
 
     C2D_SceneBegin(ui.bottom);
-    const std::string labels[2] = {tr(language, "Логин", "Username"), tr(language, "Пароль", "Password")};
-    const std::string values[2] = {username, std::string(password.size(), '*')};
-    for (int i = 0; i < 2; ++i) {
-        const float y = 22.0f + i * 67.0f;
-        C2D_DrawRectSolid(8, y, 0.2f, 304, 57, field == i ? PANEL : BACKGROUND);
-        ui.text(16, y + 5, 0.4f, field == i ? ACCENT : MUTED, labels[i]);
-        ui.text(16, y + 28, 0.43f, TEXT, values[i]);
-    }
-    C2D_DrawRectSolid(8, 158, 0.2f, 304, 32, field == 2 ? ACCENT : PANEL);
-    ui.text(18, 165, 0.45f, field == 2 ? C2D_Color32(0, 0, 0, 0xff) : TEXT,
-            tr(language, "Войти", "Sign in"));
-    ui.text(8, 207, 0.34f, MUTED, tr(language, "SELECT English  B Назад  L Токен", "SELECT Русский  B Back  L Token"));
+    C2D_DrawRectSolid(8, 30, 0.2f, 304, 62, PANEL);
+    ui.text(16, 42, 0.48f, ACCENT, tr(language, "A / Y — через телефон", "A / Y — with your phone"));
+    ui.text(16, 68, 0.34f, MUTED, tr(language, "Рекомендуется, пароль не нужен", "Recommended, no password required"));
+    C2D_DrawRectSolid(8, 108, 0.2f, 304, 62, PANEL);
+    ui.text(16, 120, 0.48f, TEXT, tr(language, "L — по OAuth-токену", "L — using an OAuth token"));
+    ui.text(16, 146, 0.34f, MUTED, tr(language, "Отдельный способ входа", "Alternative sign-in method"));
+    ui.text(8, 211, 0.34f, MUTED, tr(language, "SELECT English  B Назад", "SELECT Русский  B Back"));
     ui.end();
 }
 
@@ -298,14 +290,10 @@ int main() {
     std::string account;
     Language language = loadLanguage();
     std::string status = tr(language, "Инициализация...", "Initializing...");
-    std::string username;
-    std::string password;
     std::string tokenInput;
-    int loginField = 0;
-    bool loginScreen = false;
+    bool authScreen = false;
     bool tokenScreen = false;
     bool deviceScreen = false;
-    bool captchaRequired = false;
     DeviceLogin deviceLogin;
     uint64_t devicePollAt = 0;
     uint64_t deviceExpiresAt = 0;
@@ -325,7 +313,7 @@ int main() {
 
     auto refresh = [&]() {
         if (!romfsReady) {
-            loginScreen = true;
+            authScreen = true;
             status = tr(language, "Ошибка RomFS. Переустановите приложение", "RomFS error. Reinstall the application");
             return;
         }
@@ -339,16 +327,15 @@ int main() {
         api.setLanguage(language == Language::En ? "en" : "ru");
         const std::string token = readSession();
         if (token.empty()) {
-            loginScreen = true;
+            authScreen = true;
             tokenScreen = false;
             deviceScreen = false;
             status = tr(language, "Войдите в аккаунт Яндекса", "Sign in to your Yandex account");
             return;
         }
-        loginScreen = false;
+        authScreen = false;
         tokenScreen = false;
         deviceScreen = false;
-        captchaRequired = false;
         status = tr(language, "Подключение к Яндекс Музыке...", "Connecting to Yandex Music...");
         render(ui, tracks, selected, scroll, nowPlaying, account, status, player, language, waveMode);
         std::string error;
@@ -361,32 +348,6 @@ int main() {
         homeSelected = 0;
         waveMode = false;
         status = tr(language, "Выберите раздел", "Choose a section");
-    };
-
-    auto performLogin = [&]() {
-        if (username.empty() || password.empty()) {
-            status = tr(language, "Введите логин и пароль", "Enter your username and password");
-            return;
-        }
-        status = tr(language, "Выполняется вход...", "Signing in...");
-        renderLogin(ui, username, password, loginField, status, language);
-        std::string token;
-        std::string error;
-        const bool success = api.login(username, password, token, error);
-        wipe(password);
-        if (!success) {
-            captchaRequired = error.find("CAPTCHA") != std::string::npos || error.find("captcha") != std::string::npos;
-            if (captchaRequired) {
-                status = tr(language, "Капча. Y — телефон, L — токен", "Captcha required. Y — phone, L — OAuth token");
-            } else {
-                status = error;
-            }
-            return;
-        }
-        captchaRequired = false;
-        saveSession(token);
-        wipe(token);
-        refresh();
     };
 
     auto performTokenLogin = [&]() {
@@ -510,7 +471,7 @@ int main() {
             if (deviceScreen) {
             } else if (tokenScreen) {
                 status = tr(language, "Введите токен из браузера", "Enter the token shown by your browser");
-            } else if (loginScreen) {
+            } else if (authScreen) {
                 status = tr(language, "Войдите в аккаунт Яндекса", "Sign in to your Yandex account");
             } else {
                 refresh();
@@ -554,21 +515,8 @@ int main() {
                 tokenScreen = false;
                 status = tr(language, "Войдите в аккаунт Яндекса", "Sign in to your Yandex account");
             }
-        } else if (loginScreen) {
-            if (repeat & KEY_DDOWN) loginField = std::min(loginField + 1, 2);
-            if (repeat & KEY_DUP) loginField = std::max(loginField - 1, 0);
-            if (down & KEY_A) {
-                if (loginField == 0) {
-                    username = inputText(username, tr(language, "Логин Яндекс ID", "Yandex ID username"), false);
-                } else if (loginField == 1) {
-                    wipe(password);
-                    password = inputText(password, tr(language, "Пароль Яндекс ID", "Yandex ID password"), true);
-                } else {
-                    performLogin();
-                }
-            }
-            if (down & KEY_X) performLogin();
-            if (down & KEY_Y) startDeviceLogin();
+        } else if (authScreen) {
+            if (down & (KEY_A | KEY_Y)) startDeviceLogin();
             if (down & KEY_L) {
                 tokenScreen = true;
                 status = tr(language, "Введите токен из браузера", "Enter the token shown by your browser");
@@ -581,8 +529,7 @@ int main() {
             if (down & KEY_Y) refresh();
             if (down & KEY_B) {
                 homeScreen = false;
-                loginScreen = true;
-                loginField = 0;
+                authScreen = true;
                 status = tr(language, "Войдите в аккаунт Яндекса", "Sign in to your Yandex account");
             }
         } else {
@@ -625,8 +572,8 @@ int main() {
             renderDeviceLogin(ui, deviceLogin, status, language);
         } else if (tokenScreen) {
             renderTokenLogin(ui, tokenInput, status, language);
-        } else if (loginScreen) {
-            renderLogin(ui, username, password, loginField, status, language);
+        } else if (authScreen) {
+            renderAuth(ui, status, language);
         } else if (homeScreen) {
             renderHome(ui, account, homeSelected, status, language);
         } else {
@@ -634,7 +581,6 @@ int main() {
         }
     }
 
-    wipe(password);
     wipe(tokenInput);
     player.stop();
     Network::shutdown();

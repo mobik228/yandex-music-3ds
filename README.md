@@ -4,9 +4,8 @@
 
 ## Возможности
 
-- Вход по логину и паролю Яндекс ID через экранную клавиатуру.
 - Вход через телефон по короткому коду с поддержкой push-подтверждения и 2FA.
-- Пароль не сохраняется; после входа на SD записывается только сессия.
+- Приложение не запрашивает пароль; после входа на SD записывается только сессия.
 - Главное меню с «Моей волной» и «Мне нравится».
 - «Моя волна» на современных Rotor-сессиях с автоматической загрузкой следующих партий треков.
 - Просмотр первых 100 треков из «Мне нравится».
@@ -16,7 +15,7 @@
 
 ## Установка
 
-Скопируйте содержимое `dist/3ds/yandex-music/` в `/3ds/yandex-music/` на SD-карте и запустите приложение через Homebrew Launcher. При первом запуске введите логин и пароль. Для воспроизведения музыки может потребоваться подписка Яндекс Плюс.
+Скопируйте содержимое `dist/3ds/yandex-music/` в `/3ds/yandex-music/` на SD-карте и запустите приложение через Homebrew Launcher. При первом запуске нажмите A или Y и подтвердите вход на телефоне. Для воспроизведения музыки может потребоваться подписка Яндекс Плюс.
 
 Если включено push-подтверждение или 2FA, нажмите Y на экране входа. Откройте показанный адрес на телефоне, введите короткий код и подтвердите вход; 3DS продолжит автоматически.
 
@@ -26,9 +25,9 @@
 
 | Кнопка | Действие |
 | --- | --- |
-| Стрелки / Circle Pad | Выбор трека или поля входа |
-| A | Воспроизвести / редактировать / подтвердить |
-| X | Пауза / войти с экрана авторизации |
+| Стрелки / Circle Pad | Выбор раздела или трека |
+| A | Открыть / воспроизвести / войти через телефон |
+| X | Пауза / подтвердить вход по токену |
 | L / R | Предыдущий / следующий трек / L — вход по токену на экране авторизации |
 | Y | Обновить список / вход через телефон на экране авторизации |
 | B | Главное меню / экран аккаунта / назад |
@@ -49,7 +48,7 @@ make -j4
 
 ## English
 
-Unofficial native Yandex Music client for homebrew-enabled Nintendo 3DS. Sign in with your Yandex ID using the on-screen keyboard or your phone; passwords are never saved. Includes My Wave, liked tracks, MP3 streaming, playback controls, and Russian/English localization. Press SELECT to change the language.
+Unofficial native Yandex Music client for homebrew-enabled Nintendo 3DS. Sign in with your phone or an OAuth token; no password is requested. Includes My Wave, liked tracks, MP3 streaming, playback controls, and Russian/English localization. Press SELECT to change the language.
 
 ## Зависимости
 

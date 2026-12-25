@@ -21,7 +21,6 @@ struct DeviceLogin {
 
 class YandexApi {
 public:
-    bool login(const std::string& username, const std::string& password, std::string& token, std::string& error);
     bool startDeviceLogin(DeviceLogin& login, std::string& error);
     bool pollDeviceLogin(const DeviceLogin& login, std::string& token, bool& pending, std::string& error);
     bool init(const std::string& token, std::string& error);
