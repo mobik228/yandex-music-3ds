@@ -47,10 +47,13 @@ std::string responseError(const Network::Response& response) {
     cJSON* root = cJSON_Parse(response.body.c_str());
     std::string message;
     if (root) {
+        message = stringField(root, "error_description");
         const cJSON* error = cJSON_GetObjectItemCaseSensitive(root, "error");
         if (cJSON_IsObject(error)) {
-            message = stringField(error, "message");
+            if (message.empty()) message = stringField(error, "message");
             if (message.empty()) message = stringField(error, "description");
+        } else if (message.empty()) {
+            message = stringField(root, "error");
         }
         if (message.empty()) message = stringField(root, "message");
         cJSON_Delete(root);
