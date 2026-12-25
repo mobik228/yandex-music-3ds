@@ -90,6 +90,7 @@ void AudioPlayer::downloadEntry(void* argument) {
 void AudioPlayer::downloadLoop() {
     CURL* curl = curl_easy_init();
     if (!curl) {
+        m_errorCode = -1;
         m_failed = true;
         m_downloadDone = true;
         return;
@@ -116,7 +117,10 @@ void AudioPlayer::downloadLoop() {
     curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);
 
     const CURLcode result = curl_easy_perform(curl);
-    if (result != CURLE_OK && !m_stop.load()) m_failed = true;
+    if (result != CURLE_OK && !m_stop.load()) {
+        m_errorCode = static_cast<int>(result);
+        m_failed = true;
+    }
     curl_easy_cleanup(curl);
     m_downloadDone = true;
 }
@@ -130,6 +134,7 @@ void AudioPlayer::decodeLoop() {
     mpg123_handle* mpg = mpg123_new(nullptr, &error);
     if (!mpg || mpg123_open_feed(mpg) != MPG123_OK) {
         if (mpg) mpg123_delete(mpg);
+        m_errorCode = -2;
         m_failed = true;
         m_active = false;
         return;
@@ -139,6 +144,7 @@ void AudioPlayer::decodeLoop() {
     int16_t* pcm = static_cast<int16_t*>(linearAlloc(WAVE_BYTES * WAVE_BUFFER_COUNT));
     if (!pcm) {
         mpg123_delete(mpg);
+        m_errorCode = -3;
         m_failed = true;
         m_active = false;
         return;
@@ -203,6 +209,7 @@ void AudioPlayer::decodeLoop() {
             ended = true;
             break;
         } else if (readResult != MPG123_OK && readResult != MPG123_NEW_FORMAT && bytesDone == 0) {
+            m_errorCode = 1000 + readResult;
             m_failed = true;
             break;
         }
@@ -238,6 +245,7 @@ bool AudioPlayer::play(const std::string& url, int durationSeconds) {
     m_downloadDone = false;
     m_finished = false;
     m_failed = false;
+    m_errorCode = 0;
     m_paused = false;
     m_stop = false;
     m_readPos = 0;

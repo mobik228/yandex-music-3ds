@@ -18,6 +18,8 @@ namespace {
 constexpr const char* API_BASE = "https://api.music.yandex.net";
 constexpr const char* SIGN_KEY = "kzqU4XhfCaY6B6JTHODeq5";
 constexpr const char* DESKTOP_CLIENT = "YandexMusicDesktopAppWindows/5.95.0";
+constexpr const char* ANDROID_CLIENT = "YandexMusicAndroid/24026621";
+constexpr const char* V2_SIGN_KEY = "p93jhgh689SBReK6ghtw62";
 constexpr const char* OAUTH_CLIENT_ID = "23cabbbdc6cd418abb4b39c32c41195d";
 constexpr const char* OAUTH_CLIENT_SECRET = "53bc75238f0c4d08a118e51fe9203300";
 
@@ -64,11 +66,11 @@ std::string responseError(const Network::Response& response) {
     return message;
 }
 
-bool makeSignature(const std::string& message, std::string& signature) {
+bool makeSignature(const std::string& message, const char* key, std::string& signature) {
     unsigned char hash[32];
     const mbedtls_md_info_t* info = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
-    if (!info || mbedtls_md_hmac(info, reinterpret_cast<const unsigned char*>(SIGN_KEY),
-                                 strlen(SIGN_KEY), reinterpret_cast<const unsigned char*>(message.data()),
+    if (!info || mbedtls_md_hmac(info, reinterpret_cast<const unsigned char*>(key),
+                                 strlen(key), reinterpret_cast<const unsigned char*>(message.data()),
                                  message.size(), hash) != 0) {
         return false;
     }
@@ -379,57 +381,65 @@ bool YandexApi::loadWaveTracks(const std::vector<std::string>& queue, std::vecto
 }
 
 bool YandexApi::getMp3Url(const Track& track, std::string& url, std::string& error) {
-    const long long timestamp = static_cast<long long>(time(nullptr));
-    const std::string message = std::to_string(timestamp) + track.id + "nqmp3raw";
-    std::string signature;
-    if (!makeSignature(message, signature)) {
-        error = "Cannot sign request";
-        return false;
-    }
+    const char* endpoints[] = {"resources/v2/file-info", "get-file-info"};
+    const char* keys[] = {V2_SIGN_KEY, SIGN_KEY};
+    const char* clients[] = {ANDROID_CLIENT, DESKTOP_CLIENT};
+    url.clear();
 
-    CURL* curl = curl_easy_init();
-    if (!curl) {
-        error = "Cannot initialize HTTP";
-        return false;
-    }
-    const std::string escapedId = Network::escape(curl, track.id);
-    const std::string escapedSign = Network::escape(curl, signature);
-    curl_easy_cleanup(curl);
-
-    const std::string requestUrl = std::string(API_BASE) + "/get-file-info?ts=" + std::to_string(timestamp) +
-        "&trackId=" + escapedId + "&quality=nq&codecs=mp3&transports=raw&sign=" + escapedSign;
-    const Network::Response response = Network::get(requestUrl, {
-        {"Authorization", "OAuth " + m_token},
-        {"Accept-Language", m_language},
-        {"X-Yandex-Music-Client", DESKTOP_CLIENT},
-    });
-    if (!response.ok()) {
-        error = responseError(response);
-        return false;
-    }
-
-    cJSON* root = cJSON_Parse(response.body.c_str());
-    if (!root) {
-        error = "Invalid file response";
-        return false;
-    }
-    const cJSON* info = cJSON_GetObjectItemCaseSensitive(payload(root), "downloadInfo");
-    const std::string codec = stringField(info, "codec");
-    const std::string transport = stringField(info, "transport");
-    url = stringField(info, "url");
-    if (url.empty()) {
-        const cJSON* urls = cJSON_GetObjectItemCaseSensitive(info, "urls");
-        if (cJSON_IsArray(urls) && cJSON_GetArraySize(urls) > 0) {
-            const cJSON* first = cJSON_GetArrayItem(urls, 0);
-            if (cJSON_IsString(first) && first->valuestring) url = first->valuestring;
+    for (size_t attempt = 0; attempt < 2; ++attempt) {
+        const long long timestamp = static_cast<long long>(time(nullptr));
+        const std::string message = std::to_string(timestamp) + track.id + "nqmp3raw";
+        std::string signature;
+        if (!makeSignature(message, keys[attempt], signature)) {
+            error = "Cannot sign request";
+            continue;
         }
-    }
-    cJSON_Delete(root);
 
-    if (codec != "mp3" || transport != "raw" || url.empty()) {
+        CURL* curl = curl_easy_init();
+        if (!curl) {
+            error = "Cannot initialize HTTP";
+            continue;
+        }
+        const std::string escapedId = Network::escape(curl, track.id);
+        const std::string escapedSign = Network::escape(curl, signature);
+        curl_easy_cleanup(curl);
+
+        const std::string requestUrl = std::string(API_BASE) + "/" + endpoints[attempt] +
+            "?ts=" + std::to_string(timestamp) + "&trackId=" + escapedId +
+            "&quality=nq&codecs=mp3&transports=raw&sign=" + escapedSign;
+        const Network::Response response = Network::get(requestUrl, {
+            {"Authorization", "OAuth " + m_token},
+            {"Accept-Language", m_language},
+            {"X-Yandex-Music-Client", clients[attempt]},
+        });
+        if (!response.ok()) {
+            error = responseError(response);
+            continue;
+        }
+
+        cJSON* root = cJSON_Parse(response.body.c_str());
+        if (!root) {
+            error = "Invalid file response";
+            continue;
+        }
+        const cJSON* data = payload(root);
+        const cJSON* info = cJSON_GetObjectItemCaseSensitive(data, "downloadInfo");
+        if (!cJSON_IsObject(info)) info = data;
+        const std::string codec = stringField(info, "codec");
+        const std::string transport = stringField(info, "transport");
+        url = stringField(info, "url");
+        if (url.empty()) {
+            const cJSON* urls = cJSON_GetObjectItemCaseSensitive(info, "urls");
+            if (cJSON_IsArray(urls) && cJSON_GetArraySize(urls) > 0) {
+                const cJSON* first = cJSON_GetArrayItem(urls, 0);
+                if (cJSON_IsString(first) && first->valuestring) url = first->valuestring;
+            }
+        }
+        cJSON_Delete(root);
+
+        if (codec == "mp3" && transport == "raw" && !url.empty()) return true;
         url.clear();
         error = "MP3 stream is unavailable (subscription may be required)";
-        return false;
     }
-    return true;
+    return false;
 }

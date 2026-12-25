@@ -20,6 +20,7 @@ public:
     bool finished() const { return m_finished.load(); }
     bool failed() const { return m_failed.load(); }
     bool paused() const { return m_paused.load(); }
+    int errorCode() const { return m_errorCode.load(); }
     int currentSeconds() const { return m_currentSeconds.load(); }
     int durationSeconds() const { return m_durationSeconds.load(); }
     size_t bufferedBytes() const { return m_totalDownloaded.load(); }
@@ -45,6 +46,7 @@ private:
     std::atomic<bool> m_failed{false};
     std::atomic<bool> m_paused{false};
     std::atomic<bool> m_downloadDone{false};
+    std::atomic<int> m_errorCode{0};
     std::atomic<size_t> m_totalDownloaded{0};
     std::atomic<int> m_currentSeconds{0};
     std::atomic<int> m_durationSeconds{0};

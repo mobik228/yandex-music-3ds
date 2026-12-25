@@ -562,8 +562,9 @@ int main() {
             if (nowPlaying >= 0 && !player.active()) {
                 if (player.finished()) {
                     advanceTrack();
-                } else if (player.failed() && status != tr(language, "Ошибка потока или декодера MP3", "Stream or MP3 decoder error")) {
-                    status = tr(language, "Ошибка потока или декодера MP3", "Stream or MP3 decoder error");
+                } else if (player.failed()) {
+                    status = tr(language, "Ошибка потока или декодера MP3, код: ", "Stream or MP3 decoder error, code: ") +
+                        std::to_string(player.errorCode());
                 }
             }
         }
