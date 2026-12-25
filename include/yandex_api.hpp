@@ -10,9 +10,19 @@ struct Track {
     int durationSeconds = 0;
 };
 
+struct DeviceLogin {
+    std::string deviceCode;
+    std::string userCode;
+    std::string verificationUrl;
+    int interval = 5;
+    int expiresIn = 300;
+};
+
 class YandexApi {
 public:
     bool login(const std::string& username, const std::string& password, std::string& token, std::string& error);
+    bool startDeviceLogin(DeviceLogin& login, std::string& error);
+    bool pollDeviceLogin(const DeviceLogin& login, std::string& token, bool& pending, std::string& error);
     bool init(const std::string& token, std::string& error);
     bool loadLikedTracks(std::vector<Track>& tracks, std::string& error);
     bool getMp3Url(const Track& track, std::string& url, std::string& error);

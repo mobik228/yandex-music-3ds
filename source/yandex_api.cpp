@@ -1,5 +1,7 @@
 #include "yandex_api.hpp"
 
+#include <3ds.h>
+
 #include "cJSON.h"
 #include "network.hpp"
 
@@ -120,6 +122,74 @@ bool YandexApi::login(const std::string& username, const std::string& password,
     if (!response.ok()) {
         error = responseError(response);
         wipe(response.body);
+        return false;
+    }
+
+    cJSON* root = cJSON_Parse(response.body.c_str());
+    token = stringField(root, "access_token");
+    cJSON_Delete(root);
+    wipe(response.body);
+    if (token.empty()) {
+        error = "OAuth access token is missing";
+        return false;
+    }
+    return true;
+}
+
+bool YandexApi::startDeviceLogin(DeviceLogin& login, std::string& error) {
+    char deviceId[17];
+    snprintf(deviceId, sizeof(deviceId), "%08x%08x", static_cast<unsigned int>(time(nullptr)),
+             static_cast<unsigned int>(svcGetSystemTick()));
+    const std::string form = std::string("client_id=") + OAUTH_CLIENT_ID + "&device_id=" + deviceId +
+        "&device_name=Nintendo%203DS";
+    const Network::Response response = Network::postForm("https://oauth.yandex.ru/device/code", form);
+    if (!response.ok()) {
+        error = responseError(response);
+        return false;
+    }
+
+    cJSON* root = cJSON_Parse(response.body.c_str());
+    if (!root) {
+        error = "Invalid device authorization response";
+        return false;
+    }
+    login.deviceCode = stringField(root, "device_code");
+    login.userCode = stringField(root, "user_code");
+    login.verificationUrl = stringField(root, "verification_url");
+    const double interval = cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(root, "interval"));
+    const double expiresIn = cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(root, "expires_in"));
+    if (interval > 0) login.interval = static_cast<int>(interval);
+    if (expiresIn > 0) login.expiresIn = static_cast<int>(expiresIn);
+    cJSON_Delete(root);
+
+    if (login.deviceCode.empty() || login.userCode.empty() || login.verificationUrl.empty()) {
+        error = "Device authorization data is incomplete";
+        return false;
+    }
+    return true;
+}
+
+bool YandexApi::pollDeviceLogin(const DeviceLogin& login, std::string& token, bool& pending, std::string& error) {
+    pending = false;
+    CURL* curl = curl_easy_init();
+    if (!curl) {
+        error = "Cannot initialize HTTP";
+        return false;
+    }
+    const std::string escapedCode = Network::escape(curl, login.deviceCode);
+    curl_easy_cleanup(curl);
+    const std::string form = std::string("grant_type=device_code&code=") + escapedCode +
+        "&client_id=" + OAUTH_CLIENT_ID + "&client_secret=" + OAUTH_CLIENT_SECRET;
+    Network::Response response = Network::postForm("https://oauth.yandex.ru/token", form);
+    if (!response.ok()) {
+        cJSON* root = cJSON_Parse(response.body.c_str());
+        const std::string code = stringField(root, "error");
+        if (root) cJSON_Delete(root);
+        if (code == "authorization_pending" || code == "slow_down") {
+            pending = true;
+            return true;
+        }
+        error = responseError(response);
         return false;
     }
 
