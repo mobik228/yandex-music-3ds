@@ -284,11 +284,12 @@ void render(Ui& ui, const std::vector<Track>& tracks, int selected, int scroll,
 int main() {
     Ui ui;
     if (!ui.init()) return 1;
+    Language language = loadLanguage();
+    renderAuth(ui, tr(language, "Запуск: интерфейс", "Startup: interface"), language);
     AudioPlayer player;
     YandexApi api;
     std::vector<Track> tracks;
     std::string account;
-    Language language = loadLanguage();
     std::string status = tr(language, "Инициализация...", "Initializing...");
     std::string tokenInput;
     bool authScreen = false;
@@ -305,10 +306,13 @@ int main() {
     int scroll = 0;
     int nowPlaying = -1;
 
+    renderAuth(ui, tr(language, "Запуск: RomFS", "Startup: RomFS"), language);
     const Result romfsResult = romfsInit();
     const bool romfsReady = R_SUCCEEDED(romfsResult);
     if (!romfsReady) status = tr(language, "Не удалось открыть ресурсы приложения", "Could not open application resources");
+    renderAuth(ui, tr(language, "Запуск: сеть", "Startup: network"), language);
     if (!Network::init()) status = tr(language, "Не удалось инициализировать сеть", "Network initialization failed");
+    renderAuth(ui, tr(language, "Запуск: аудио", "Startup: audio"), language);
     if (!player.init()) status = tr(language, "Не удалось инициализировать аудио", "Audio initialization failed");
 
     auto refresh = [&]() {
