@@ -31,6 +31,7 @@
 - Отдельный вход по OAuth-токену.
 - Русский и английский интерфейс с сохранением выбора.
 - HTTPS с обязательной проверкой сертификатов.
+- Встроенная OpenDSP — дамп `dspfirm.cdc` не требуется.
 - Фоновое получение MP3-ссылки без блокировки интерфейса.
 
 ### Требования
@@ -108,7 +109,14 @@ SD:/
 
 ### Сборка
 
-Установите [devkitPro](https://devkitpro.org/wiki/Getting_Started) с группой `3ds-dev` и пакетами `3ds-curl`, `3ds-mpg123`. В MSYS2 выполните:
+Установите [devkitPro](https://devkitpro.org/wiki/Getting_Started) с группой `3ds-dev` и пакетами `3ds-curl`, `3ds-mpg123`. Затем установите [OpenDSP](https://github.com/Cellenseres/OpenDSP):
+
+```sh
+git clone https://github.com/Cellenseres/OpenDSP.git
+make -C OpenDSP/library install
+```
+
+В MSYS2 выполните:
 
 ```sh
 make -j4
@@ -149,6 +157,7 @@ A native homebrew client that connects directly from a Nintendo 3DS to Yandex Mu
 - Standalone OAuth token sign-in.
 - Russian and English localization with persistent language selection.
 - HTTPS with mandatory certificate verification.
+- Embedded OpenDSP firmware — no `dspfirm.cdc` dump is required.
 - Background MP3-link requests without blocking the user interface.
 
 ### Requirements
@@ -225,7 +234,14 @@ The code expires after five minutes. The 3DS continues automatically after confi
 
 ### Building
 
-Install [devkitPro](https://devkitpro.org/wiki/Getting_Started) with the `3ds-dev` group and the `3ds-curl`, `3ds-mpg123` packages. In MSYS2, run:
+Install [devkitPro](https://devkitpro.org/wiki/Getting_Started) with the `3ds-dev` group and the `3ds-curl`, `3ds-mpg123` packages. Then install [OpenDSP](https://github.com/Cellenseres/OpenDSP):
+
+```sh
+git clone https://github.com/Cellenseres/OpenDSP.git
+make -C OpenDSP/library install
+```
+
+In MSYS2, run:
 
 ```sh
 make -j4
@@ -245,6 +261,6 @@ The build produces `yandex-music-3ds.3dsx` and `yandex-music-3ds.smdh`.
 
 ### Dependencies / Зависимости
 
-devkitARM, libctru, Citro2D/Citro3D, libcurl, mbedTLS, mpg123 and cJSON.
+devkitARM, libctru, Citro2D/Citro3D, libcurl, mbedTLS, mpg123, OpenDSP and cJSON.
 
 Yandex names and trademarks belong to their respective owners. / Названия и товарные знаки Яндекса принадлежат их правообладателям.

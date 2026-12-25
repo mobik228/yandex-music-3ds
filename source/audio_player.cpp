@@ -3,6 +3,7 @@
 #include "network.hpp"
 
 #include <mpg123.h>
+#include <opendsp.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -20,7 +21,7 @@ AudioPlayer::~AudioPlayer() {
     }
     if (m_initialized) {
         mpg123_exit();
-        ndspExit();
+        opendspExit();
     }
 }
 
@@ -28,7 +29,7 @@ bool AudioPlayer::init() {
     if (m_initialized) return true;
     m_buffer = static_cast<uint8_t*>(malloc(BUFFER_SIZE));
     if (!m_buffer) return false;
-    if (mpg123_init() != MPG123_OK || R_FAILED(ndspInit())) return false;
+    if (mpg123_init() != MPG123_OK || R_FAILED(opendspInit())) return false;
 
     ndspSetOutputMode(NDSP_OUTPUT_STEREO);
     ndspChnReset(0);

@@ -34,7 +34,7 @@ CXXFLAGS := $(CFLAGS) -fno-exceptions -std=gnu++17
 ASFLAGS := $(ARCH)
 LDFLAGS := -specs=3dsx.specs $(ARCH) -Wl,--gc-sections,-Map,$(TARGET).map
 
-LIBS := -lmpg123 -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lz \
+LIBS := -lmpg123 -lopendsp -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lz \
 	-lcitro2d -lcitro3d -lctru -lm
 LIBDIRS_DEVKITPRO := libctru portlibs/3ds
 
