@@ -1,0 +1,465 @@
+#include "audio_player.hpp"
+#include "network.hpp"
+#include "yandex_api.hpp"
+
+#include <3ds.h>
+#include <citro2d.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <sys/stat.h>
+#include <vector>
+
+namespace {
+constexpr u32 BACKGROUND = C2D_Color32(0x12, 0x12, 0x16, 0xff);
+constexpr u32 PANEL = C2D_Color32(0x22, 0x22, 0x2a, 0xff);
+constexpr u32 ACCENT = C2D_Color32(0xff, 0xcc, 0x00, 0xff);
+constexpr u32 TEXT = C2D_Color32(0xff, 0xff, 0xff, 0xff);
+constexpr u32 MUTED = C2D_Color32(0xa8, 0xa8, 0xb2, 0xff);
+constexpr const char* SESSION_PATH = "sdmc:/3ds/yandex-music/session.dat";
+constexpr const char* LANGUAGE_PATH = "sdmc:/3ds/yandex-music/language.txt";
+
+enum class Language { Ru, En };
+
+std::string tr(Language language, const char* russian, const char* english) {
+    return language == Language::En ? english : russian;
+}
+
+void wipe(std::string& value) {
+    if (value.empty()) return;
+    volatile char* data = const_cast<char*>(value.data());
+    for (size_t i = 0; i < value.size(); ++i) data[i] = 0;
+    value.clear();
+}
+
+Language loadLanguage() {
+    FILE* file = fopen(LANGUAGE_PATH, "rb");
+    if (!file) return Language::Ru;
+    char buffer[8] = {};
+    fread(buffer, 1, sizeof(buffer) - 1, file);
+    fclose(file);
+    return std::string(buffer).find("en") == 0 ? Language::En : Language::Ru;
+}
+
+void saveLanguage(Language language) {
+    mkdir("sdmc:/3ds", 0777);
+    mkdir("sdmc:/3ds/yandex-music", 0777);
+    FILE* file = fopen(LANGUAGE_PATH, "wb");
+    if (!file) return;
+    fputs(language == Language::En ? "en\n" : "ru\n", file);
+    fclose(file);
+}
+
+struct Ui {
+    C3D_RenderTarget* top = nullptr;
+    C3D_RenderTarget* bottom = nullptr;
+    C2D_TextBuf textBuffer = nullptr;
+
+    bool init() {
+        gfxInitDefault();
+        C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
+        C2D_Init(C2D_DEFAULT_MAX_OBJECTS);
+        C2D_Prepare();
+        top = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
+        bottom = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
+        textBuffer = C2D_TextBufNew(8192);
+        return top && bottom && textBuffer;
+    }
+
+    void text(float x, float y, float scale, u32 color, const std::string& value) {
+        if (value.empty()) return;
+        C2D_Text text;
+        C2D_TextParse(&text, textBuffer, value.c_str());
+        C2D_TextOptimize(&text);
+        C2D_DrawText(&text, C2D_WithColor, x, y, 0.5f, scale, scale, color);
+    }
+
+    void begin() {
+        C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+        C2D_TextBufClear(textBuffer);
+        C2D_TargetClear(top, BACKGROUND);
+        C2D_TargetClear(bottom, BACKGROUND);
+    }
+
+    void end() {
+        C3D_FrameEnd(0);
+    }
+};
+
+std::string readSession() {
+    FILE* file = fopen(SESSION_PATH, "rb");
+    if (!file) return {};
+    char buffer[257];
+    const size_t size = fread(buffer, 1, sizeof(buffer) - 1, file);
+    fclose(file);
+    std::string token(buffer, size);
+    const size_t begin = token.find_first_not_of(" \t\r\n");
+    const size_t end = token.find_last_not_of(" \t\r\n");
+    return begin == std::string::npos ? std::string() : token.substr(begin, end - begin + 1);
+}
+
+void saveSession(const std::string& token) {
+    mkdir("sdmc:/3ds", 0777);
+    mkdir("sdmc:/3ds/yandex-music", 0777);
+    FILE* file = fopen(SESSION_PATH, "wb");
+    if (!file) return;
+    fwrite(token.data(), 1, token.size(), file);
+    fputc('\n', file);
+    fclose(file);
+}
+
+std::string inputText(const std::string& initial, const std::string& hint, bool password) {
+    char output[256] = {};
+    SwkbdState keyboard;
+    swkbdInit(&keyboard, SWKBD_TYPE_NORMAL, 2, sizeof(output) - 1);
+    swkbdSetHintText(&keyboard, hint.c_str());
+    swkbdSetInitialText(&keyboard, initial.c_str());
+    if (password) swkbdSetPasswordMode(&keyboard, SWKBD_PASSWORD_HIDE);
+    const SwkbdButton button = swkbdInputText(&keyboard, output, sizeof(output));
+    std::string result = button == SWKBD_BUTTON_CONFIRM ? output : initial;
+    memset(output, 0, sizeof(output));
+    return result;
+}
+
+std::string formatTime(int seconds) {
+    if (seconds < 0) seconds = 0;
+    char buffer[16];
+    snprintf(buffer, sizeof(buffer), "%d:%02d", seconds / 60, seconds % 60);
+    return buffer;
+}
+
+void renderLogin(Ui& ui, const std::string& username, const std::string& password,
+                 int field, const std::string& status, Language language) {
+    ui.begin();
+    C2D_SceneBegin(ui.top);
+    C2D_DrawRectSolid(0, 0, 0.2f, 400, 32, ACCENT);
+    ui.text(12, 5, 0.55f, C2D_Color32(0, 0, 0, 0xff), tr(language, "Яндекс Музыка 3DS", "Yandex Music 3DS"));
+    ui.text(12, 49, 0.58f, TEXT, tr(language, "Вход в аккаунт", "Account sign-in"));
+    ui.text(12, 84, 0.4f, MUTED, tr(language, "Пароль не сохраняется на SD-карте.", "Your password is never saved to the SD card."));
+    ui.text(12, 107, 0.4f, MUTED, tr(language, "После входа сохраняется только OAuth-токен.", "Only the OAuth token is saved after sign-in."));
+    ui.text(12, 145, 0.42f, TEXT, tr(language, "A — редактировать или войти", "A — edit a field or sign in"));
+    ui.text(12, 170, 0.42f, TEXT, tr(language, "X — войти сразу", "X — sign in immediately"));
+    ui.text(12, 213, 0.4f, MUTED, status);
+
+    C2D_SceneBegin(ui.bottom);
+    const std::string labels[2] = {tr(language, "Логин", "Username"), tr(language, "Пароль", "Password")};
+    const std::string values[2] = {username, std::string(password.size(), '*')};
+    for (int i = 0; i < 2; ++i) {
+        const float y = 22.0f + i * 67.0f;
+        C2D_DrawRectSolid(8, y, 0.2f, 304, 57, field == i ? PANEL : BACKGROUND);
+        ui.text(16, y + 5, 0.4f, field == i ? ACCENT : MUTED, labels[i]);
+        ui.text(16, y + 28, 0.43f, TEXT, values[i]);
+    }
+    C2D_DrawRectSolid(8, 158, 0.2f, 304, 32, field == 2 ? ACCENT : PANEL);
+    ui.text(18, 165, 0.45f, field == 2 ? C2D_Color32(0, 0, 0, 0xff) : TEXT,
+            tr(language, "Войти", "Sign in"));
+    ui.text(8, 207, 0.34f, MUTED, tr(language, "SELECT English  B Назад", "SELECT Русский  B Back"));
+    ui.end();
+}
+
+void renderTokenLogin(Ui& ui, const std::string& token, const std::string& status, Language language) {
+    ui.begin();
+    C2D_SceneBegin(ui.top);
+    C2D_DrawRectSolid(0, 0, 0.2f, 400, 32, ACCENT);
+    ui.text(12, 5, 0.55f, C2D_Color32(0, 0, 0, 0xff), tr(language, "Вход по OAuth-токену", "OAuth token sign-in"));
+    ui.text(12, 46, 0.4f, TEXT, tr(language, "Откройте на телефоне или ПК:", "Open this page on your phone or PC:"));
+    ui.text(12, 73, 0.32f, MUTED, "oauth.yandex.ru/authorize?response_type=token");
+    ui.text(12, 91, 0.32f, MUTED, "&client_id=23cabbbdc6cd418abb4b39c32c41195d");
+    ui.text(12, 121, 0.38f, TEXT, tr(language, "Разрешите доступ Яндекс Музыке.", "Allow access to Yandex Music."));
+    ui.text(12, 147, 0.36f, MUTED, tr(language, "Скопируйте access_token из адресной строки.", "Copy access_token from the address bar."));
+    ui.text(12, 180, 0.38f, MUTED, tr(language, "A — ввести токен, X — войти", "A — enter token, X — sign in"));
+    ui.text(12, 213, 0.4f, MUTED, status);
+
+    C2D_SceneBegin(ui.bottom);
+    ui.text(10, 12, 0.43f, ACCENT, "OAuth token");
+    C2D_DrawRectSolid(8, 40, 0.2f, 304, 58, PANEL);
+    ui.text(16, 62, 0.43f, TEXT, std::string(token.size(), '*'));
+    ui.text(8, 124, 0.37f, TEXT, tr(language, "A Изменить  X Войти", "A Edit  X Sign in"));
+    ui.text(8, 155, 0.37f, MUTED, tr(language, "B Назад  SELECT English", "B Back  SELECT Русский"));
+    ui.text(8, 199, 0.34f, MUTED, tr(language, "Токен нельзя никому передавать.", "Never share your token with anyone."));
+    ui.end();
+}
+
+void render(Ui& ui, const std::vector<Track>& tracks, int selected, int scroll,
+            int nowPlaying, const std::string& account, const std::string& status,
+            AudioPlayer& player, Language language) {
+    ui.begin();
+    C2D_SceneBegin(ui.top);
+    C2D_DrawRectSolid(0, 0, 0.2f, 400, 32, ACCENT);
+    ui.text(12, 5, 0.55f, C2D_Color32(0, 0, 0, 0xff), tr(language, "Яндекс Музыка 3DS", "Yandex Music 3DS"));
+    ui.text(12, 42, 0.45f, MUTED, account.empty() ? tr(language, "Неофициальный клиент", "Unofficial client") : account);
+
+    if (nowPlaying >= 0 && nowPlaying < static_cast<int>(tracks.size())) {
+        const Track& track = tracks[nowPlaying];
+        ui.text(12, 72, 0.62f, ACCENT, track.title);
+        ui.text(12, 102, 0.5f, TEXT, track.artist);
+        const std::string state = player.paused() ? tr(language, "Пауза", "Paused") :
+            (player.active() ? tr(language, "Воспроизведение", "Playing") : tr(language, "Загрузка", "Loading"));
+        ui.text(12, 132, 0.45f, MUTED, state + "  " + formatTime(player.currentSeconds()) +
+            " / " + formatTime(player.durationSeconds()));
+        C2D_DrawRectSolid(12, 161, 0.2f, 376, 8, PANEL);
+        if (player.durationSeconds() > 0) {
+            const float ratio = std::min(1.0f, static_cast<float>(player.currentSeconds()) / player.durationSeconds());
+            C2D_DrawRectSolid(12, 161, 0.3f, 376 * ratio, 8, ACCENT);
+        }
+        ui.text(12, 179, 0.4f, MUTED, tr(language, "Буфер: ", "Buffer: ") +
+            std::to_string(player.bufferedBytes() / 1024) + tr(language, " КБ", " KB"));
+    } else if (!tracks.empty() && selected < static_cast<int>(tracks.size())) {
+        const Track& track = tracks[selected];
+        ui.text(12, 72, 0.62f, ACCENT, track.title);
+        ui.text(12, 104, 0.5f, TEXT, track.artist);
+        ui.text(12, 135, 0.45f, MUTED, formatTime(track.durationSeconds));
+        ui.text(12, 171, 0.45f, MUTED, tr(language, "A — начать воспроизведение", "A — start playback"));
+    } else {
+        ui.text(12, 75, 0.5f, TEXT, tr(language, "Нет треков для отображения", "No tracks to display"));
+        ui.text(12, 110, 0.4f, MUTED, tr(language, "B — вход в аккаунт", "B — account sign-in"));
+    }
+    ui.text(12, 213, 0.4f, MUTED, status);
+
+    C2D_SceneBegin(ui.bottom);
+    ui.text(10, 5, 0.45f, ACCENT, tr(language, "Мне нравится (", "Liked tracks (") + std::to_string(tracks.size()) + ")");
+    for (int row = 0; row < 6; ++row) {
+        const int index = scroll + row;
+        if (index >= static_cast<int>(tracks.size())) break;
+        const float y = 29.0f + row * 29.0f;
+        if (index == selected) C2D_DrawRectSolid(4, y - 2, 0.2f, 312, 28, PANEL);
+        if (index == nowPlaying) C2D_DrawRectSolid(4, y - 2, 0.3f, 3, 28, ACCENT);
+        const Track& track = tracks[index];
+        ui.text(12, y, 0.43f, index == selected ? ACCENT : TEXT,
+                std::to_string(index + 1) + ". " + track.title);
+        ui.text(18, y + 13, 0.34f, MUTED, track.artist);
+    }
+    ui.text(8, 211, 0.35f, MUTED, tr(language, "A Играть  X Пауза  L/R Трек", "A Play  X Pause  L/R Track"));
+    ui.text(8, 225, 0.31f, MUTED, tr(language, "Y Обновить B Аккаунт SELECT English START Выход", "Y Refresh B Account SELECT Русский START Exit"));
+    ui.end();
+}
+}
+
+int main() {
+    Ui ui;
+    if (!ui.init()) return 1;
+    AudioPlayer player;
+    YandexApi api;
+    std::vector<Track> tracks;
+    std::string account;
+    Language language = loadLanguage();
+    std::string status = tr(language, "Инициализация...", "Initializing...");
+    std::string username;
+    std::string password;
+    std::string tokenInput;
+    int loginField = 0;
+    bool loginScreen = false;
+    bool tokenScreen = false;
+    bool captchaRequired = false;
+    int selected = 0;
+    int scroll = 0;
+    int nowPlaying = -1;
+
+    romfsInit();
+    if (!Network::init()) status = tr(language, "Не удалось инициализировать сеть", "Network initialization failed");
+    if (!player.init()) status = tr(language, "Не удалось инициализировать аудио", "Audio initialization failed");
+
+    auto refresh = [&]() {
+        player.stop();
+        nowPlaying = -1;
+        tracks.clear();
+        selected = 0;
+        scroll = 0;
+        account.clear();
+        api.setLanguage(language == Language::En ? "en" : "ru");
+        const std::string token = readSession();
+        if (token.empty()) {
+            loginScreen = true;
+            tokenScreen = false;
+            status = tr(language, "Войдите в аккаунт Яндекса", "Sign in to your Yandex account");
+            return;
+        }
+        loginScreen = false;
+        tokenScreen = false;
+        captchaRequired = false;
+        status = tr(language, "Подключение к Яндекс Музыке...", "Connecting to Yandex Music...");
+        render(ui, tracks, selected, scroll, nowPlaying, account, status, player, language);
+        std::string error;
+        if (!api.init(token, error)) {
+            status = error;
+            return;
+        }
+        account = api.accountName();
+        status = tr(language, "Загрузка списка «Мне нравится»...", "Loading liked tracks...");
+        render(ui, tracks, selected, scroll, nowPlaying, account, status, player, language);
+        if (!api.loadLikedTracks(tracks, error)) {
+            status = error;
+            return;
+        }
+        status = tracks.empty() ? tr(language, "В «Мне нравится» пока нет треков", "No liked tracks yet") : tr(language, "Готово", "Ready");
+    };
+
+    auto performLogin = [&]() {
+        if (username.empty() || password.empty()) {
+            status = tr(language, "Введите логин и пароль", "Enter your username and password");
+            return;
+        }
+        status = tr(language, "Выполняется вход...", "Signing in...");
+        renderLogin(ui, username, password, loginField, status, language);
+        std::string token;
+        std::string error;
+        const bool success = api.login(username, password, token, error);
+        wipe(password);
+        if (!success) {
+            captchaRequired = error.find("CAPTCHA") != std::string::npos || error.find("captcha") != std::string::npos;
+            if (captchaRequired) {
+                status = tr(language, "Капча. Нажмите Y для входа по токену", "Captcha required. Press Y to use an OAuth token");
+            } else {
+                status = error;
+            }
+            return;
+        }
+        captchaRequired = false;
+        saveSession(token);
+        wipe(token);
+        refresh();
+    };
+
+    auto performTokenLogin = [&]() {
+        if (tokenInput.empty()) {
+            status = tr(language, "Введите OAuth-токен", "Enter your OAuth token");
+            return;
+        }
+        saveSession(tokenInput);
+        wipe(tokenInput);
+        tokenScreen = false;
+        refresh();
+    };
+
+    auto playTrack = [&](int index) {
+        if (index < 0 || index >= static_cast<int>(tracks.size())) return;
+        player.stop();
+        nowPlaying = index;
+        selected = index;
+        status = tr(language, "Получение MP3-ссылки...", "Getting MP3 link...");
+        render(ui, tracks, selected, scroll, nowPlaying, account, status, player, language);
+        std::string url;
+        std::string error;
+        if (!api.getMp3Url(tracks[index], url, error)) {
+            status = error;
+            nowPlaying = -1;
+            return;
+        }
+        if (!player.play(url, tracks[index].durationSeconds)) {
+            status = tr(language, "Не удалось запустить плеер", "Could not start player");
+            nowPlaying = -1;
+            return;
+        }
+        status = tr(language, "Потоковое воспроизведение MP3", "Streaming MP3");
+    };
+
+    refresh();
+    while (aptMainLoop()) {
+        hidScanInput();
+        const u32 down = hidKeysDown();
+        const u32 repeat = hidKeysDownRepeat();
+        if (down & KEY_START) break;
+
+        if (down & KEY_SELECT) {
+            language = language == Language::Ru ? Language::En : Language::Ru;
+            saveLanguage(language);
+            if (tokenScreen) {
+                status = tr(language, "Введите токен из браузера", "Enter the token shown by your browser");
+            } else if (loginScreen) {
+                status = tr(language, "Войдите в аккаунт Яндекса", "Sign in to your Yandex account");
+            } else {
+                refresh();
+            }
+        }
+
+        if (tokenScreen) {
+            if (down & KEY_A) {
+                wipe(tokenInput);
+                tokenInput = inputText(tokenInput, "OAuth token", true);
+            }
+            if (down & KEY_X) performTokenLogin();
+            if (down & KEY_B) {
+                wipe(tokenInput);
+                tokenScreen = false;
+                status = tr(language, "Капча. Нажмите Y для входа по токену", "Captcha required. Press Y to use an OAuth token");
+            }
+        } else if (loginScreen) {
+            if (repeat & KEY_DDOWN) loginField = std::min(loginField + 1, 2);
+            if (repeat & KEY_DUP) loginField = std::max(loginField - 1, 0);
+            if (down & KEY_A) {
+                if (loginField == 0) {
+                    username = inputText(username, tr(language, "Логин Яндекс ID", "Yandex ID username"), false);
+                } else if (loginField == 1) {
+                    wipe(password);
+                    password = inputText(password, tr(language, "Пароль Яндекс ID", "Yandex ID password"), true);
+                } else {
+                    performLogin();
+                }
+            }
+            if (down & KEY_X) performLogin();
+            if ((down & KEY_Y) && captchaRequired) {
+                tokenScreen = true;
+                status = tr(language, "Введите токен из браузера", "Enter the token shown by your browser");
+            }
+            if ((down & KEY_B) && !readSession().empty()) refresh();
+        } else {
+            if (!tracks.empty()) {
+                if (repeat & (KEY_DDOWN | KEY_CPAD_DOWN)) {
+                    selected = std::min(selected + 1, static_cast<int>(tracks.size()) - 1);
+                }
+                if (repeat & (KEY_DUP | KEY_CPAD_UP)) selected = std::max(selected - 1, 0);
+                if (selected < scroll) scroll = selected;
+                if (selected >= scroll + 6) scroll = selected - 5;
+
+                if (down & KEY_A) playTrack(selected);
+                if (down & KEY_X) player.togglePause();
+                if (down & KEY_L) playTrack((nowPlaying >= 0 ? nowPlaying : selected) - 1);
+                if (down & KEY_R) playTrack((nowPlaying >= 0 ? nowPlaying : selected) + 1);
+            }
+            if (down & KEY_Y) refresh();
+            if (down & KEY_B) {
+                player.stop();
+                nowPlaying = -1;
+                loginScreen = true;
+                tokenScreen = false;
+                captchaRequired = false;
+                loginField = 0;
+                status = tr(language, "Войдите в аккаунт Яндекса", "Sign in to your Yandex account");
+            }
+
+            if (nowPlaying >= 0 && !player.active()) {
+                if (player.finished()) {
+                    if (nowPlaying + 1 < static_cast<int>(tracks.size())) {
+                        playTrack(nowPlaying + 1);
+                    } else {
+                        nowPlaying = -1;
+                        status = tr(language, "Конец списка", "End of list");
+                    }
+                } else if (player.failed() && status != tr(language, "Ошибка потока или декодера MP3", "Stream or MP3 decoder error")) {
+                    status = tr(language, "Ошибка потока или декодера MP3", "Stream or MP3 decoder error");
+                }
+            }
+        }
+
+        if (tokenScreen) {
+            renderTokenLogin(ui, tokenInput, status, language);
+        } else if (loginScreen) {
+            renderLogin(ui, username, password, loginField, status, language);
+        } else {
+            render(ui, tracks, selected, scroll, nowPlaying, account, status, player, language);
+        }
+    }
+
+    wipe(password);
+    wipe(tokenInput);
+    player.stop();
+    Network::shutdown();
+    romfsExit();
+    C2D_TextBufDelete(ui.textBuffer);
+    C2D_Fini();
+    C3D_Fini();
+    gfxExit();
+    return 0;
+}

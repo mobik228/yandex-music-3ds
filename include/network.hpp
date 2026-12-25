@@ -1,0 +1,24 @@
+#pragma once
+
+#include <curl/curl.h>
+#include <map>
+#include <string>
+
+namespace Network {
+
+struct Response {
+    long status = 0;
+    std::string body;
+    std::string error;
+
+    bool ok() const { return status >= 200 && status < 300 && error.empty(); }
+};
+
+bool init();
+void shutdown();
+void configure(CURL* curl);
+Response get(const std::string& url, const std::map<std::string, std::string>& headers = {});
+Response postForm(const std::string& url, const std::string& form);
+std::string escape(CURL* curl, const std::string& value);
+
+}

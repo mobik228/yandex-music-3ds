@@ -1,0 +1,8 @@
+.tools/
+build/
+*.3dsx
+*.elf
+*.map
+*.smdh
+session.dat
+token.txt
