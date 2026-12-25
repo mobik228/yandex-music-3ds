@@ -8,6 +8,7 @@ namespace Network {
 
 struct Response {
     long status = 0;
+    int transportError = 0;
     std::string body;
     std::string error;
 

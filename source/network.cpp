@@ -53,6 +53,7 @@ Response request(const std::string& url, const std::map<std::string, std::string
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &response.status);
         response.body.swap(body);
     } else {
+        response.transportError = static_cast<int>(result);
         response.error = curl_easy_strerror(result);
     }
 

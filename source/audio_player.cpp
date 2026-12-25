@@ -88,40 +88,19 @@ void AudioPlayer::downloadEntry(void* argument) {
 }
 
 void AudioPlayer::downloadLoop() {
-    CURL* curl = curl_easy_init();
-    if (!curl) {
-        m_errorCode = -1;
+    Network::Response response = Network::get(m_url);
+    if (!response.ok()) {
+        m_errorCode = response.transportError != 0 ? response.transportError : 2000 + response.status;
         m_failed = true;
         m_downloadDone = true;
         return;
     }
 
-    auto writeCallback = [](void* data, size_t size, size_t count, void* userData) -> size_t {
-        AudioPlayer* player = static_cast<AudioPlayer*>(userData);
-        return player->writeStream(static_cast<const uint8_t*>(data), size * count);
-    };
-    auto progressCallback = [](void* userData, curl_off_t, curl_off_t, curl_off_t, curl_off_t) -> int {
-        return static_cast<AudioPlayer*>(userData)->m_stop.load() ? 1 : 0;
-    };
-
-    Network::configure(curl);
-    curl_easy_setopt(curl, CURLOPT_URL, m_url.c_str());
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeCallback);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, this);
-    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, progressCallback);
-    curl_easy_setopt(curl, CURLOPT_XFERINFODATA, this);
-    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 0L);
-    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1000L);
-    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 20L);
-    curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);
-
-    const CURLcode result = curl_easy_perform(curl);
-    if (result != CURLE_OK && !m_stop.load()) {
-        m_errorCode = static_cast<int>(result);
+    const size_t bytes = writeStream(reinterpret_cast<const uint8_t*>(response.body.data()), response.body.size());
+    if (bytes != response.body.size() && !m_stop.load()) {
+        m_errorCode = -4;
         m_failed = true;
     }
-    curl_easy_cleanup(curl);
     m_downloadDone = true;
 }
 
