@@ -279,6 +279,41 @@ void render(Ui& ui, const std::vector<Track>& tracks, int selected, int scroll,
     ui.text(8, 225, 0.31f, MUTED, tr(language, "Y Обновить B Назад SELECT English START Выход", "Y Refresh B Back SELECT Русский START Exit"));
     ui.end();
 }
+
+struct TrackRequest {
+    YandexApi* api = nullptr;
+    Track track;
+    std::string url;
+    std::string error;
+    std::atomic<bool> done{false};
+    bool success = false;
+    Thread thread = nullptr;
+
+    static void entry(void* argument) {
+        TrackRequest* request = static_cast<TrackRequest*>(argument);
+        request->success = request->api->getMp3Url(request->track, request->url, request->error);
+        request->done = true;
+    }
+
+    bool start(YandexApi& api, const Track& selectedTrack) {
+        if (thread) return false;
+        this->api = &api;
+        track = selectedTrack;
+        url.clear();
+        error.clear();
+        success = false;
+        done = false;
+        thread = threadCreate(entry, this, 64 * 1024, 0x30, -1, false);
+        return thread != nullptr;
+    }
+
+    void finish() {
+        if (!thread) return;
+        threadJoin(thread, U64_MAX);
+        threadFree(thread);
+        thread = nullptr;
+    }
+};
 }
 
 int main() {
@@ -288,6 +323,8 @@ int main() {
     renderAuth(ui, tr(language, "Запуск: интерфейс", "Startup: interface"), language);
     AudioPlayer player;
     YandexApi api;
+    TrackRequest trackRequest;
+    bool trackRequestPending = false;
     std::vector<Track> tracks;
     std::string account;
     std::string status = tr(language, "Инициализация...", "Initializing...");
@@ -314,6 +351,10 @@ int main() {
     if (!Network::init()) status = tr(language, "Не удалось инициализировать сеть", "Network initialization failed");
 
     auto refresh = [&]() {
+        if (trackRequestPending) {
+            status = tr(language, "Дождитесь текущего запроса", "Wait for the current request");
+            return;
+        }
         if (!romfsReady) {
             authScreen = true;
             status = tr(language, "Ошибка RomFS. Переустановите приложение", "RomFS error. Reinstall the application");
@@ -381,6 +422,10 @@ int main() {
     };
 
     auto openSection = [&](int section) {
+        if (trackRequestPending) {
+            status = tr(language, "Дождитесь текущего запроса", "Wait for the current request");
+            return;
+        }
         player.stop();
         homeScreen = false;
         waveMode = section == 0;
@@ -408,29 +453,20 @@ int main() {
 
     auto playTrack = [&](int index) {
         if (index < 0 || index >= static_cast<int>(tracks.size())) return;
+        if (trackRequestPending) {
+            status = tr(language, "Уже получаю ссылку на трек...", "Already requesting a track link...");
+            return;
+        }
         player.stop();
         nowPlaying = index;
         selected = index;
         status = tr(language, "Получение MP3-ссылки...", "Getting MP3 link...");
-        render(ui, tracks, selected, scroll, nowPlaying, account, status, player, language, waveMode);
-        std::string url;
-        std::string error;
-        if (!api.getMp3Url(tracks[index], url, error)) {
-            status = error;
+        if (!trackRequest.start(api, tracks[index])) {
+            status = tr(language, "Не удалось создать сетевой поток", "Could not create network thread");
             nowPlaying = -1;
             return;
         }
-        if (!player.init()) {
-            status = tr(language, "Не удалось инициализировать аудио", "Audio initialization failed");
-            nowPlaying = -1;
-            return;
-        }
-        if (!player.play(url, tracks[index].durationSeconds)) {
-            status = tr(language, "Не удалось запустить плеер", "Could not start player");
-            nowPlaying = -1;
-            return;
-        }
-        status = tr(language, "Потоковое воспроизведение MP3", "Streaming MP3");
+        trackRequestPending = true;
     };
 
     auto advanceTrack = [&]() {
@@ -557,7 +593,7 @@ int main() {
                 }
             }
             if (down & KEY_Y) openSection(waveMode ? 0 : 1);
-            if (down & KEY_B) {
+            if ((down & KEY_B) && !trackRequestPending) {
                 player.stop();
                 nowPlaying = -1;
                 tracks.clear();
@@ -576,6 +612,27 @@ int main() {
             }
         }
 
+        if (trackRequestPending && trackRequest.done.load()) {
+            trackRequestPending = false;
+            trackRequest.finish();
+            if (!trackRequest.success) {
+                status = trackRequest.error;
+                nowPlaying = -1;
+            } else {
+                status = tr(language, "Запуск аудио...", "Starting audio...");
+                render(ui, tracks, selected, scroll, nowPlaying, account, status, player, language, waveMode);
+                if (!player.init()) {
+                    status = tr(language, "Не удалось инициализировать аудио", "Audio initialization failed");
+                    nowPlaying = -1;
+                } else if (!player.play(trackRequest.url, trackRequest.track.durationSeconds)) {
+                    status = tr(language, "Не удалось запустить плеер", "Could not start player");
+                    nowPlaying = -1;
+                } else {
+                    status = tr(language, "Потоковое воспроизведение MP3", "Streaming MP3");
+                }
+            }
+        }
+
         if (deviceScreen) {
             renderDeviceLogin(ui, deviceLogin, status, language);
         } else if (tokenScreen) {
@@ -590,6 +647,7 @@ int main() {
     }
 
     wipe(tokenInput);
+    trackRequest.finish();
     player.stop();
     Network::shutdown();
     if (romfsReady) romfsExit();

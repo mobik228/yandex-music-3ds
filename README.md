@@ -1,40 +1,112 @@
 # Yandex Music 3DS
 
-Неофициальный нативный клиент Яндекс Музыки для Nintendo 3DS с кастомной прошивкой.
+**Неофициальный нативный клиент Яндекс Музыки для Nintendo 3DS**
 
-## Возможности
+**Unofficial native Yandex Music client for Nintendo 3DS**
 
-- Вход через телефон по короткому коду с поддержкой push-подтверждения и 2FA.
-- Приложение не запрашивает пароль; после входа на SD записывается только сессия.
-- Главное меню с «Моей волной» и «Мне нравится».
-- «Моя волна» на современных Rotor-сессиях с автоматической загрузкой следующих партий треков.
-- Просмотр первых 100 треков из «Мне нравится».
-- Потоковое воспроизведение MP3, пауза и автоматический переход к следующему треку.
+[![Platform](https://img.shields.io/badge/platform-Nintendo%203DS-red)](#)
+[![C++17](https://img.shields.io/badge/language-C%2B%2B17-blue)](#)
+[![Localization](https://img.shields.io/badge/localization-RU%20%2F%20EN-success)](#)
+[![Status](https://img.shields.io/badge/status-experimental-orange)](#)
+
+**[Русский](#русский) · [English](#english)**
+
+---
+
+## Русский
+
+### О проекте
+
+Приложение работает непосредственно на 3DS с кастомной прошивкой и подключается к Яндекс Музыке через Wi-Fi. Компьютер после установки не нужен.
+
+> Проект находится на стадии аппаратного тестирования. Он не связан с Яндексом и использует неофициальный API.
+
+### Возможности
+
+- **Моя волна** на современных Rotor-сессиях с автоматической загрузкой следующих партий.
+- **Мне нравится** — первые 100 сохранённых треков с названиями, исполнителями и длительностью.
+- Потоковое воспроизведение MP3 с основным и резервным endpoint.
+- Главное меню, пауза, переключение треков и автоматическое продолжение.
+- Вход через телефон с поддержкой push-подтверждения и 2FA.
+- Отдельный вход по OAuth-токену.
 - Русский и английский интерфейс с сохранением выбора.
-- HTTPS с проверкой сертификатов.
+- HTTPS с обязательной проверкой сертификатов.
+- Фоновое получение MP3-ссылки без блокировки интерфейса.
 
-## Установка
+### Требования
 
-Скопируйте содержимое `dist/3ds/yandex-music/` в `/3ds/yandex-music/` на SD-карте и запустите приложение через Homebrew Launcher. При первом запуске нажмите A или Y и подтвердите вход на телефоне. Для воспроизведения музыки может потребоваться подписка Яндекс Плюс.
+- Nintendo 3DS / 3DS XL / New 3DS / New 2DS с Luma3DS.
+- Homebrew Launcher.
+- SD-карта и подключение к Wi-Fi.
+- Аккаунт Яндекс ID.
+- Правильные дата и время на консоли — они необходимы для TLS и OAuth.
+- Для части музыки может требоваться подписка Яндекс Плюс.
 
-Если включено push-подтверждение или 2FA, нажмите Y на экране входа. Откройте показанный адрес на телефоне, введите короткий код и подтвердите вход; 3DS продолжит автоматически.
+### Установка
 
-Для отдельного входа по OAuth-токену нажмите L на экране авторизации. Приложение покажет официальный адрес и поле для токена; сначала получать ошибку или капчу не требуется. Не публикуйте токен или `session.dat`: они дают доступ к аккаунту Яндекс Музыки.
+1. Откройте каталог `dist/3ds/yandex-music/`.
+2. Скопируйте `.3dsx` и `.smdh` на SD-карту:
 
-## Управление
+```text
+SD:/
+└── 3ds/
+    └── yandex-music/
+        ├── yandex-music-3ds.3dsx
+        └── yandex-music-3ds.smdh
+```
+
+3. Запустите **Yandex Music 3DS** через Homebrew Launcher.
+
+### Вход в аккаунт
+
+#### Через телефон — рекомендуется
+
+1. На экране авторизации нажмите **A** или **Y**.
+2. Откройте [ya.ru/device](https://ya.ru/device) на телефоне или компьютере.
+3. Введите короткий код с экрана 3DS.
+4. Подтвердите вход, включая push или второй фактор.
+
+Код действует пять минут. После подтверждения приложение продолжит работу автоматически.
+
+#### По OAuth-токену
+
+1. На экране авторизации нажмите **L**.
+2. Откройте [страницу Яндекс OAuth](https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418abb4b39c32c41195d).
+3. Разрешите доступ и скопируйте значение `access_token` из адресной строки.
+4. На 3DS нажмите **A**, введите токен, затем нажмите **X**.
+
+### Управление
 
 | Кнопка | Действие |
 | --- | --- |
 | Стрелки / Circle Pad | Выбор раздела или трека |
-| A | Открыть / воспроизвести / войти через телефон |
+| A | Открыть / играть / войти через телефон / редактировать токен |
 | X | Пауза / подтвердить вход по токену |
-| L / R | Предыдущий / следующий трек / L — вход по токену на экране авторизации |
-| Y | Обновить список / вход через телефон на экране авторизации |
+| L / R | Предыдущий / следующий трек |
+| Y | Обновить раздел / войти через телефон |
+| L на экране входа | Отдельный вход по OAuth-токену |
 | B | Главное меню / экран аккаунта / назад |
 | SELECT | Переключить русский и английский |
 | START | Выход |
 
-## Сборка
+### Безопасность
+
+- Приложение не запрашивает пароль Яндекс ID.
+- После входа сохраняется только сессия в `sdmc:/3ds/yandex-music/session.dat`.
+- Не публикуйте `session.dat` и OAuth-токен: они дают доступ к аккаунту Яндекс Музыки.
+- Проверка SSL-сертификатов не отключается.
+
+### Диагностика
+
+| Проблема | Что проверить |
+| --- | --- |
+| Homebrew Launcher не открывается, `R0=C8804478` | Установите свежий `boot.3dsx` в корень SD |
+| `SSL peer certificate ... was not OK` | Исправьте дату и время; в Rosalina выполните `Nullify user time offset` |
+| Нет треков | Обновите раздел кнопкой Y и проверьте содержимое аккаунта на телефоне |
+| Ошибка с числовым кодом | Сохраните фото экрана и код для диагностики |
+| NetLoader | В Homebrew Launcher нажмите Y, затем выполните `send-to-3ds.bat IP_3DS` на ПК |
+
+### Сборка
 
 Установите [devkitPro](https://devkitpro.org/wiki/Getting_Started) с группой `3ds-dev` и пакетами `3ds-curl`, `3ds-mpg123`. В MSYS2 выполните:
 
@@ -42,14 +114,137 @@
 make -j4
 ```
 
-Результат: `yandex-music-3ds.3dsx` и `yandex-music-3ds.smdh`.
+Результат:
 
-Для беспроводного запуска включите NetLoader кнопкой Y в Homebrew Launcher и выполните `send-to-3ds.bat IP_3DS` на Windows.
+```text
+yandex-music-3ds.3dsx
+yandex-music-3ds.smdh
+```
+
+### Дальнейшее развитие
+
+- Поиск по каталогу.
+- Пользовательские плейлисты, альбомы и исполнители.
+- Обложки и расширенный экран воспроизведения.
+- Лайки и настройки «Моей волны».
+- Офлайн-загрузка и кэширование.
+
+---
 
 ## English
 
-Unofficial native Yandex Music client for homebrew-enabled Nintendo 3DS. Sign in with your phone or an OAuth token; no password is requested. Includes My Wave, liked tracks, MP3 streaming, playback controls, and Russian/English localization. Press SELECT to change the language.
+### About
 
-## Зависимости
+A native homebrew client that connects directly from a Nintendo 3DS to Yandex Music over Wi-Fi. No computer is required after installation.
 
-Используются devkitARM, libctru, Citro2D/Citro3D, libcurl, mbedTLS, mpg123 и cJSON. Проект использует неофициальный API Яндекс Музыки и не связан с Яндексом.
+> This is an experimental project undergoing hardware testing. It is not affiliated with Yandex and uses an unofficial API.
+
+### Features
+
+- **My Wave** using modern Rotor sessions with automatic batch continuation.
+- **Liked tracks** — the first 100 saved tracks with titles, artists and durations.
+- MP3 playback with primary and fallback file-info endpoints.
+- Main menu, pause, track switching and automatic playback continuation.
+- Phone sign-in with push confirmation and 2FA support.
+- Standalone OAuth token sign-in.
+- Russian and English localization with persistent language selection.
+- HTTPS with mandatory certificate verification.
+- Background MP3-link requests without blocking the user interface.
+
+### Requirements
+
+- A Nintendo 3DS-family console running Luma3DS.
+- Homebrew Launcher.
+- An SD card and a Wi-Fi connection.
+- A Yandex ID account.
+- Correct console date and time for TLS and OAuth.
+- Yandex Plus may be required for some tracks.
+
+### Installation
+
+Copy the contents of `dist/3ds/yandex-music/` to `/3ds/yandex-music/` on the SD card:
+
+```text
+SD:/
+└── 3ds/
+    └── yandex-music/
+        ├── yandex-music-3ds.3dsx
+        └── yandex-music-3ds.smdh
+```
+
+Open **Yandex Music 3DS** from Homebrew Launcher.
+
+### Sign-in
+
+#### Phone — recommended
+
+1. Press **A** or **Y** on the sign-in screen.
+2. Open [ya.ru/device](https://ya.ru/device) on your phone or computer.
+3. Enter the short code displayed on the 3DS.
+4. Confirm the sign-in, including push confirmation or two-factor authentication.
+
+The code expires after five minutes. The 3DS continues automatically after confirmation.
+
+#### OAuth token
+
+1. Press **L** on the sign-in screen.
+2. Open the [Yandex OAuth page](https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418abb4b39c32c41195d).
+3. Allow access and copy the `access_token` value from the address bar.
+4. Press **A** on the 3DS to enter the token, then press **X**.
+
+### Controls
+
+| Button | Action |
+| --- | --- |
+| D-pad / Circle Pad | Select a section or track |
+| A | Open / play / phone sign-in / edit token |
+| X | Pause / confirm token sign-in |
+| L / R | Previous / next track |
+| Y | Refresh section / phone sign-in |
+| L on sign-in screen | Standalone OAuth token sign-in |
+| B | Main menu / account / back |
+| SELECT | Switch between Russian and English |
+| START | Exit |
+
+### Security
+
+- The application does not ask for your Yandex ID password.
+- Only the session is stored in `sdmc:/3ds/yandex-music/session.dat`.
+- Never share `session.dat` or your OAuth token: they grant access to your Yandex Music account.
+- SSL certificate verification is always enabled.
+
+### Troubleshooting
+
+| Problem | What to check |
+| --- | --- |
+| Homebrew Launcher fails with `R0=C8804478` | Install a fresh `boot.3dsx` in the SD root |
+| `SSL peer certificate ... was not OK` | Correct the date/time and use `Nullify user time offset` in Rosalina |
+| Missing tracks | Press Y to refresh and check the account on another device |
+| Numeric playback error | Keep a photo of the screen and the error code for diagnostics |
+| NetLoader | Press Y in Homebrew Launcher, then run `send-to-3ds.bat 3DS_IP` on Windows |
+
+### Building
+
+Install [devkitPro](https://devkitpro.org/wiki/Getting_Started) with the `3ds-dev` group and the `3ds-curl`, `3ds-mpg123` packages. In MSYS2, run:
+
+```sh
+make -j4
+```
+
+The build produces `yandex-music-3ds.3dsx` and `yandex-music-3ds.smdh`.
+
+### Roadmap
+
+- Catalog search.
+- User playlists, albums and artist pages.
+- Cover art and an expanded playback screen.
+- Likes and My Wave settings.
+- Offline downloads and caching.
+
+---
+
+### Dependencies / Зависимости
+
+devkitARM, libctru, Citro2D/Citro3D, libcurl, mbedTLS, mpg123 and cJSON.
+
+Yandex names and trademarks belong to their respective owners. / Названия и товарные знаки Яндекса принадлежат их правообладателям.
