@@ -7,6 +7,8 @@
 - Вход по логину и паролю Яндекс ID через экранную клавиатуру.
 - Вход через телефон по короткому коду с поддержкой push-подтверждения и 2FA.
 - Пароль не сохраняется; после входа на SD записывается только сессия.
+- Главное меню с «Моей волной» и «Мне нравится».
+- «Моя волна» на современных Rotor-сессиях с автоматической загрузкой следующих партий треков.
 - Просмотр первых 100 треков из «Мне нравится».
 - Потоковое воспроизведение MP3, пауза и автоматический переход к следующему треку.
 - Русский и английский интерфейс с сохранением выбора.
@@ -29,7 +31,7 @@
 | X | Пауза / войти с экрана авторизации |
 | L / R | Предыдущий / следующий трек / L — вход по токену на экране авторизации |
 | Y | Обновить список / вход через телефон на экране авторизации |
-| B | Экран аккаунта / назад |
+| B | Главное меню / экран аккаунта / назад |
 | SELECT | Переключить русский и английский |
 | START | Выход |
 
@@ -47,7 +49,7 @@ make -j4
 
 ## English
 
-Unofficial native Yandex Music client for homebrew-enabled Nintendo 3DS. Sign in with your Yandex ID using the on-screen keyboard; passwords are never saved. Includes liked tracks, MP3 streaming, playback controls, and Russian/English localization. Press SELECT to change the language.
+Unofficial native Yandex Music client for homebrew-enabled Nintendo 3DS. Sign in with your Yandex ID using the on-screen keyboard or your phone; passwords are never saved. Includes My Wave, liked tracks, MP3 streaming, playback controls, and Russian/English localization. Press SELECT to change the language.
 
 ## Зависимости
 

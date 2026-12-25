@@ -86,6 +86,10 @@ Track parseTrack(const cJSON* value) {
     track.id = stringField(value, "id");
     track.title = stringField(value, "title");
     track.durationSeconds = static_cast<int>(cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(value, "durationMs")) / 1000.0);
+    const cJSON* albums = cJSON_GetObjectItemCaseSensitive(value, "albums");
+    if (cJSON_IsArray(albums) && cJSON_GetArraySize(albums) > 0) {
+        track.albumId = stringField(cJSON_GetArrayItem(albums, 0), "id");
+    }
 
     const cJSON* artists = cJSON_GetObjectItemCaseSensitive(value, "artists");
     const cJSON* artist = nullptr;
@@ -208,6 +212,7 @@ bool YandexApi::init(const std::string& token, std::string& error) {
     m_token = token;
     m_accountUid.clear();
     m_accountName.clear();
+    m_waveSessionId.clear();
 
     const Network::Response response = Network::get(std::string(API_BASE) + "/account/status", {
         {"Authorization", "OAuth " + m_token},
@@ -317,6 +322,90 @@ bool YandexApi::loadLikedTracks(std::vector<Track>& tracks, std::string& error) 
     cJSON_ArrayForEach(detail, payload(root)) {
         Track track = parseTrack(detail);
         const cJSON* available = cJSON_GetObjectItemCaseSensitive(detail, "available");
+        if (!track.id.empty() && !track.title.empty() && !cJSON_IsFalse(available)) {
+            loaded.push_back(std::move(track));
+        }
+    }
+    cJSON_Delete(root);
+    tracks.swap(loaded);
+    return true;
+}
+
+bool YandexApi::loadWaveTracks(const std::vector<std::string>& queue, std::vector<Track>& tracks, std::string& error) {
+    if (m_accountUid.empty()) {
+        error = "Client is not authenticated";
+        return false;
+    }
+
+    const bool newSession = m_waveSessionId.empty();
+    std::string url = std::string(API_BASE) + "/rotor/session/";
+    cJSON* body = cJSON_CreateObject();
+    if (!body) {
+        error = "Out of memory";
+        return false;
+    }
+    if (newSession) {
+        url += "new";
+        cJSON_AddBoolToObject(body, "includeTracksInResponse", true);
+        cJSON_AddBoolToObject(body, "includeWaveModel", false);
+        cJSON_AddBoolToObject(body, "interactive", true);
+        cJSON* seeds = cJSON_CreateArray();
+        cJSON_AddItemToArray(seeds, cJSON_CreateString("user:onyourwave"));
+        cJSON_AddItemToObject(body, "seeds", seeds);
+    } else {
+        url += m_waveSessionId + "/tracks";
+        cJSON_AddItemToObject(body, "feedbacks", cJSON_CreateArray());
+        cJSON* items = cJSON_CreateArray();
+        for (const std::string& id : queue) {
+            cJSON_AddItemToArray(items, cJSON_CreateString(id.c_str()));
+        }
+        cJSON_AddItemToObject(body, "queue", items);
+    }
+
+    char* printed = cJSON_PrintUnformatted(body);
+    cJSON_Delete(body);
+    if (!printed) {
+        error = "Out of memory";
+        return false;
+    }
+    const Network::Response response = Network::postJson(url, printed, {
+        {"Authorization", "OAuth " + m_token},
+        {"Accept-Language", m_language},
+    });
+    free(printed);
+    if (!response.ok()) {
+        error = responseError(response);
+        return false;
+    }
+
+    cJSON* root = cJSON_Parse(response.body.c_str());
+    if (!root) {
+        error = "Invalid wave response";
+        return false;
+    }
+    const cJSON* data = payload(root);
+    if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(data, "unknownSession"))) {
+        m_waveSessionId.clear();
+        cJSON_Delete(root);
+        error = "Wave session expired; try again";
+        return false;
+    }
+    const std::string sessionId = stringField(data, "radioSessionId");
+    if (!sessionId.empty()) m_waveSessionId = sessionId;
+    const cJSON* sequence = cJSON_GetObjectItemCaseSensitive(data, "sequence");
+    if (!cJSON_IsArray(sequence)) {
+        cJSON_Delete(root);
+        error = "Wave tracks are missing";
+        return false;
+    }
+
+    std::vector<Track> loaded;
+    const cJSON* item = nullptr;
+    cJSON_ArrayForEach(item, sequence) {
+        const cJSON* value = cJSON_GetObjectItemCaseSensitive(item, "track");
+        if (!cJSON_IsObject(value)) continue;
+        Track track = parseTrack(value);
+        const cJSON* available = cJSON_GetObjectItemCaseSensitive(value, "available");
         if (!track.id.empty() && !track.title.empty() && !cJSON_IsFalse(available)) {
             loaded.push_back(std::move(track));
         }

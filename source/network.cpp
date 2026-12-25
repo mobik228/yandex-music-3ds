@@ -104,6 +104,13 @@ Response postForm(const std::string& url, const std::string& form,
     return request(url, allHeaders, &form);
 }
 
+Response postJson(const std::string& url, const std::string& json,
+                  const std::map<std::string, std::string>& headers) {
+    std::map<std::string, std::string> allHeaders = headers;
+    allHeaders["Content-Type"] = "application/json";
+    return request(url, allHeaders, &json);
+}
+
 std::string escape(CURL* curl, const std::string& value) {
     char* escaped = curl_easy_escape(curl, value.c_str(), static_cast<int>(value.size()));
     if (!escaped) return {};

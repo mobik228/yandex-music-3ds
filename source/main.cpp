@@ -204,9 +204,37 @@ void renderTokenLogin(Ui& ui, const std::string& token, const std::string& statu
     ui.end();
 }
 
+void renderHome(Ui& ui, const std::string& account, int selected, const std::string& status, Language language) {
+    ui.begin();
+    C2D_SceneBegin(ui.top);
+    C2D_DrawRectSolid(0, 0, 0.2f, 400, 32, ACCENT);
+    ui.text(12, 5, 0.55f, C2D_Color32(0, 0, 0, 0xff), tr(language, "Яндекс Музыка 3DS", "Yandex Music 3DS"));
+    ui.text(12, 48, 0.5f, TEXT, account);
+    ui.text(12, 88, 0.62f, ACCENT, tr(language, "Моя волна", "My Wave"));
+    ui.text(12, 119, 0.4f, MUTED, tr(language, "Персональные рекомендации с продолжением", "Personal recommendations with automatic continuation"));
+    ui.text(12, 165, 0.45f, TEXT, tr(language, "A — открыть раздел", "A — open section"));
+    ui.text(12, 213, 0.4f, MUTED, status);
+
+    C2D_SceneBegin(ui.bottom);
+    const std::string names[2] = {tr(language, "Моя волна", "My Wave"), tr(language, "Мне нравится", "Liked tracks")};
+    const std::string descriptions[2] = {
+        tr(language, "Рекомендации и новые треки", "Recommendations and new tracks"),
+        tr(language, "Твои сохранённые треки", "Your saved tracks")
+    };
+    for (int i = 0; i < 2; ++i) {
+        const float y = 32.0f + i * 72.0f;
+        C2D_DrawRectSolid(8, y, 0.2f, 304, 60, selected == i ? PANEL : BACKGROUND);
+        ui.text(16, y + 7, 0.5f, selected == i ? ACCENT : TEXT, names[i]);
+        ui.text(16, y + 33, 0.34f, MUTED, descriptions[i]);
+    }
+    ui.text(8, 211, 0.34f, MUTED, tr(language, "A Открыть  B Аккаунт", "A Open  B Account"));
+    ui.text(8, 226, 0.32f, MUTED, tr(language, "SELECT English  START Выход", "SELECT Русский  START Exit"));
+    ui.end();
+}
+
 void render(Ui& ui, const std::vector<Track>& tracks, int selected, int scroll,
             int nowPlaying, const std::string& account, const std::string& status,
-            AudioPlayer& player, Language language) {
+            AudioPlayer& player, Language language, bool waveMode) {
     ui.begin();
     C2D_SceneBegin(ui.top);
     C2D_DrawRectSolid(0, 0, 0.2f, 400, 32, ACCENT);
@@ -241,7 +269,9 @@ void render(Ui& ui, const std::vector<Track>& tracks, int selected, int scroll,
     ui.text(12, 213, 0.4f, MUTED, status);
 
     C2D_SceneBegin(ui.bottom);
-    ui.text(10, 5, 0.45f, ACCENT, tr(language, "Мне нравится (", "Liked tracks (") + std::to_string(tracks.size()) + ")");
+    const std::string sectionTitle = waveMode ? tr(language, "Моя волна (", "My Wave (") :
+        tr(language, "Мне нравится (", "Liked tracks (");
+    ui.text(10, 5, 0.45f, ACCENT, sectionTitle + std::to_string(tracks.size()) + ")");
     for (int row = 0; row < 6; ++row) {
         const int index = scroll + row;
         if (index >= static_cast<int>(tracks.size())) break;
@@ -254,7 +284,7 @@ void render(Ui& ui, const std::vector<Track>& tracks, int selected, int scroll,
         ui.text(18, y + 13, 0.34f, MUTED, track.artist);
     }
     ui.text(8, 211, 0.35f, MUTED, tr(language, "A Играть  X Пауза  L/R Трек", "A Play  X Pause  L/R Track"));
-    ui.text(8, 225, 0.31f, MUTED, tr(language, "Y Обновить B Аккаунт SELECT English START Выход", "Y Refresh B Account SELECT Русский START Exit"));
+    ui.text(8, 225, 0.31f, MUTED, tr(language, "Y Обновить B Назад SELECT English START Выход", "Y Refresh B Back SELECT Русский START Exit"));
     ui.end();
 }
 }
@@ -280,6 +310,9 @@ int main() {
     uint64_t devicePollAt = 0;
     uint64_t deviceExpiresAt = 0;
     bool deviceFailed = false;
+    bool homeScreen = false;
+    bool waveMode = false;
+    int homeSelected = 0;
     int selected = 0;
     int scroll = 0;
     int nowPlaying = -1;
@@ -297,6 +330,7 @@ int main() {
             return;
         }
         player.stop();
+        homeScreen = false;
         nowPlaying = -1;
         tracks.clear();
         selected = 0;
@@ -316,20 +350,17 @@ int main() {
         deviceScreen = false;
         captchaRequired = false;
         status = tr(language, "Подключение к Яндекс Музыке...", "Connecting to Yandex Music...");
-        render(ui, tracks, selected, scroll, nowPlaying, account, status, player, language);
+        render(ui, tracks, selected, scroll, nowPlaying, account, status, player, language, waveMode);
         std::string error;
         if (!api.init(token, error)) {
             status = error;
             return;
         }
         account = api.accountName();
-        status = tr(language, "Загрузка списка «Мне нравится»...", "Loading liked tracks...");
-        render(ui, tracks, selected, scroll, nowPlaying, account, status, player, language);
-        if (!api.loadLikedTracks(tracks, error)) {
-            status = error;
-            return;
-        }
-        status = tracks.empty() ? tr(language, "В «Мне нравится» пока нет треков", "No liked tracks yet") : tr(language, "Готово", "Ready");
+        homeScreen = true;
+        homeSelected = 0;
+        waveMode = false;
+        status = tr(language, "Выберите раздел", "Choose a section");
     };
 
     auto performLogin = [&]() {
@@ -386,13 +417,39 @@ int main() {
         status = tr(language, "Ожидание подтверждения...", "Waiting for confirmation...");
     };
 
+    auto openSection = [&](int section) {
+        player.stop();
+        homeScreen = false;
+        waveMode = section == 0;
+        nowPlaying = -1;
+        tracks.clear();
+        selected = 0;
+        scroll = 0;
+        status = waveMode ? tr(language, "Запуск «Моей волны»...", "Starting My Wave...") :
+            tr(language, "Загрузка списка «Мне нравится»...", "Loading liked tracks...");
+        render(ui, tracks, selected, scroll, nowPlaying, account, status, player, language, waveMode);
+        std::string error;
+        bool success = false;
+        if (waveMode) {
+            success = api.loadWaveTracks({}, tracks, error);
+        } else {
+            success = api.loadLikedTracks(tracks, error);
+        }
+        if (!success) {
+            status = error;
+            return;
+        }
+        status = tracks.empty() ? tr(language, "В этом разделе пока нет треков", "No tracks in this section yet") :
+            tr(language, "Готово", "Ready");
+    };
+
     auto playTrack = [&](int index) {
         if (index < 0 || index >= static_cast<int>(tracks.size())) return;
         player.stop();
         nowPlaying = index;
         selected = index;
         status = tr(language, "Получение MP3-ссылки...", "Getting MP3 link...");
-        render(ui, tracks, selected, scroll, nowPlaying, account, status, player, language);
+        render(ui, tracks, selected, scroll, nowPlaying, account, status, player, language, waveMode);
         std::string url;
         std::string error;
         if (!api.getMp3Url(tracks[index], url, error)) {
@@ -406,6 +463,38 @@ int main() {
             return;
         }
         status = tr(language, "Потоковое воспроизведение MP3", "Streaming MP3");
+    };
+
+    auto advanceTrack = [&]() {
+        const int next = nowPlaying + 1;
+        if (next < static_cast<int>(tracks.size())) {
+            playTrack(next);
+            return;
+        }
+        if (!waveMode || tracks.empty()) {
+            nowPlaying = -1;
+            status = tr(language, "Конец списка", "End of list");
+            return;
+        }
+
+        std::vector<std::string> queue;
+        for (const Track& track : tracks) {
+            queue.push_back(track.albumId.empty() ? track.id : track.id + ":" + track.albumId);
+        }
+        std::vector<Track> nextBatch;
+        std::string error;
+        status = tr(language, "Загрузка следующих треков Волны...", "Loading the next My Wave tracks...");
+        render(ui, tracks, selected, scroll, nowPlaying, account, status, player, language, waveMode);
+        if (api.loadWaveTracks(queue, nextBatch, error) && !nextBatch.empty()) {
+            tracks.swap(nextBatch);
+            nowPlaying = -1;
+            selected = 0;
+            scroll = 0;
+            playTrack(0);
+        } else {
+            nowPlaying = -1;
+            status = error.empty() ? tr(language, "Волна временно завершена", "My Wave is temporarily finished") : error;
+        }
     };
 
     refresh();
@@ -485,6 +574,17 @@ int main() {
                 status = tr(language, "Введите токен из браузера", "Enter the token shown by your browser");
             }
             if ((down & KEY_B) && !readSession().empty()) refresh();
+        } else if (homeScreen) {
+            if (repeat & (KEY_DDOWN | KEY_CPAD_DOWN)) homeSelected = std::min(homeSelected + 1, 1);
+            if (repeat & (KEY_DUP | KEY_CPAD_UP)) homeSelected = std::max(homeSelected - 1, 0);
+            if (down & KEY_A) openSection(homeSelected);
+            if (down & KEY_Y) refresh();
+            if (down & KEY_B) {
+                homeScreen = false;
+                loginScreen = true;
+                loginField = 0;
+                status = tr(language, "Войдите в аккаунт Яндекса", "Sign in to your Yandex account");
+            }
         } else {
             if (!tracks.empty()) {
                 if (repeat & (KEY_DDOWN | KEY_CPAD_DOWN)) {
@@ -497,28 +597,24 @@ int main() {
                 if (down & KEY_A) playTrack(selected);
                 if (down & KEY_X) player.togglePause();
                 if (down & KEY_L) playTrack((nowPlaying >= 0 ? nowPlaying : selected) - 1);
-                if (down & KEY_R) playTrack((nowPlaying >= 0 ? nowPlaying : selected) + 1);
+                if (down & KEY_R) {
+                    if (nowPlaying >= 0) advanceTrack();
+                    else playTrack(selected + 1);
+                }
             }
-            if (down & KEY_Y) refresh();
+            if (down & KEY_Y) openSection(waveMode ? 0 : 1);
             if (down & KEY_B) {
                 player.stop();
                 nowPlaying = -1;
-                loginScreen = true;
-                tokenScreen = false;
-                deviceScreen = false;
-                captchaRequired = false;
-                loginField = 0;
-                status = tr(language, "Войдите в аккаунт Яндекса", "Sign in to your Yandex account");
+                tracks.clear();
+                homeScreen = true;
+                waveMode = false;
+                status = tr(language, "Выберите раздел", "Choose a section");
             }
 
             if (nowPlaying >= 0 && !player.active()) {
                 if (player.finished()) {
-                    if (nowPlaying + 1 < static_cast<int>(tracks.size())) {
-                        playTrack(nowPlaying + 1);
-                    } else {
-                        nowPlaying = -1;
-                        status = tr(language, "Конец списка", "End of list");
-                    }
+                    advanceTrack();
                 } else if (player.failed() && status != tr(language, "Ошибка потока или декодера MP3", "Stream or MP3 decoder error")) {
                     status = tr(language, "Ошибка потока или декодера MP3", "Stream or MP3 decoder error");
                 }
@@ -531,8 +627,10 @@ int main() {
             renderTokenLogin(ui, tokenInput, status, language);
         } else if (loginScreen) {
             renderLogin(ui, username, password, loginField, status, language);
+        } else if (homeScreen) {
+            renderHome(ui, account, homeSelected, status, language);
         } else {
-            render(ui, tracks, selected, scroll, nowPlaying, account, status, player, language);
+            render(ui, tracks, selected, scroll, nowPlaying, account, status, player, language, waveMode);
         }
     }
 
