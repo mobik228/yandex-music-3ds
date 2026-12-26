@@ -134,13 +134,14 @@ std::string inputText(const std::string& initial, const std::string& hint, bool 
 class CoverCache {
 public:
     const CoverImage* get(const Track& track) {
+        if (m_thread && m_done.load()) finish();
         const std::string key = track.id.empty() ? track.coverUri : track.id;
         if (key.empty()) return nullptr;
         auto found = m_items.find(key);
         if (found != m_items.end()) return found->second.get();
+        if (m_thread) return nullptr;
 
         std::unique_ptr<CoverImage> image(new CoverImage());
-        image->load(track);
         CoverImage* result = image.get();
         m_items[key] = std::move(image);
         m_order.push_back(key);
@@ -148,17 +149,39 @@ public:
             m_items.erase(m_order.front());
             m_order.erase(m_order.begin());
         }
+        m_taskTrack = track;
+        m_taskImage = result;
+        m_done = false;
+        m_thread = threadCreate(loadEntry, this, 64 * 1024, 0x31, -1, false);
         return result;
     }
 
     void clear() {
+        finish();
         m_items.clear();
         m_order.clear();
     }
 
 private:
+    static void loadEntry(void* argument) {
+        CoverCache* cache = static_cast<CoverCache*>(argument);
+        cache->m_taskImage->load(cache->m_taskTrack);
+        cache->m_done = true;
+    }
+
+    void finish() {
+        if (!m_thread) return;
+        threadJoin(m_thread, U64_MAX);
+        threadFree(m_thread);
+        m_thread = nullptr;
+    }
+
     std::map<std::string, std::unique_ptr<CoverImage>> m_items;
     std::vector<std::string> m_order;
+    Track m_taskTrack;
+    CoverImage* m_taskImage = nullptr;
+    Thread m_thread = nullptr;
+    std::atomic<bool> m_done{false};
 };
 
 CoverCache g_covers;

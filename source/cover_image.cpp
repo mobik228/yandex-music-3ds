@@ -26,8 +26,8 @@ void jpegErrorExit(j_common_ptr info) {
 
 uint32_t mortonOffset(int x, int y) {
     return static_cast<uint32_t>((((y >> 3) * (TEXTURE_SIZE >> 3) + (x >> 3)) << 6) +
-        ((y & 1) | ((x & 1) << 1) | ((y & 2) << 1) |
-         ((x & 2) << 2) | ((y & 4) << 2) | ((x & 4) << 3)));
+        ((x & 1) | ((y & 1) << 1) | ((x & 2) << 1) |
+         ((y & 2) << 2) | ((x & 4) << 2) | ((y & 4) << 3)));
 }
 }
 
@@ -38,6 +38,7 @@ CoverImage::~CoverImage() {
 }
 
 void CoverImage::clear() {
+    m_ready = false;
     if (m_tex) {
         C3D_TexDelete(m_tex);
         free(m_tex);
@@ -116,11 +117,12 @@ bool CoverImage::load(const Track& track) {
         }
     }
     DSP_FlushDataCache(m_tex->data, TEXTURE_SIZE * TEXTURE_SIZE * sizeof(uint32_t));
+    m_ready = true;
     return true;
 }
 
 void CoverImage::draw(float x, float y) const {
-    if (!m_tex || !m_subtex) return;
+    if (!m_ready.load() || !m_tex || !m_subtex) return;
     const C2D_Image image = {m_tex, m_subtex};
     C2D_DrawImageAt(image, x, y, 0.25f, nullptr, 1.0f, 1.0f);
 }

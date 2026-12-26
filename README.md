@@ -26,7 +26,7 @@
 - **Моя волна** на современных Rotor-сессиях с автоматической загрузкой следующих партий.
 - **Мне нравится** — все сохранённые треки с пакетной загрузкой по 100 и листанием по страницам.
 - Поиск по каталогу, пользовательские плейлисты, альбомы и страницы исполнителей.
-- Обложки, расширенный экран воспроизведения и управление лайками.
+- Обложки с фоновой загрузкой и кэшем, расширенный экран воспроизведения и управление лайками.
 - Настройки настроения, разнообразия и языка «Моей волны».
 - Офлайн-загрузки на SD с метаданными, удалением и локальным воспроизведением.
 - Потоковое воспроизведение MP3 с основным и резервным endpoint.
@@ -200,7 +200,7 @@ A native homebrew client that connects directly from a Nintendo 3DS to Yandex Mu
 - **My Wave** using modern Rotor sessions with automatic batch continuation.
 - **Liked tracks** — all saved tracks with batches of 100 and page-based navigation.
 - Catalog search, user playlists, albums and artist pages.
-- Cover art, an expanded playback screen and like management.
+- Cover art with background loading and caching, an expanded playback screen and like management.
 - Mood, diversity and language settings for My Wave.
 - Offline SD downloads with metadata, deletion and local playback.
 - MP3 playback with primary and fallback file-info endpoints.
