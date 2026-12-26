@@ -25,6 +25,10 @@
 
 - **Моя волна** на современных Rotor-сессиях с автоматической загрузкой следующих партий.
 - **Мне нравится** — все сохранённые треки с пакетной загрузкой по 100 и листанием по страницам.
+- Поиск по каталогу, пользовательские плейлисты, альбомы и страницы исполнителей.
+- Обложки, расширенный экран воспроизведения и управление лайками.
+- Настройки настроения, разнообразия и языка «Моей волны».
+- Офлайн-загрузки на SD с метаданными, удалением и локальным воспроизведением.
 - Потоковое воспроизведение MP3 с основным и резервным endpoint.
 - Главное меню, пауза, переключение треков и автоматическое продолжение.
 - Вход через телефон с поддержкой push-подтверждения и 2FA.
@@ -83,9 +87,10 @@ SD:/
 | Стрелки / Circle Pad вверх/вниз | Выбор раздела или трека |
 | Влево / вправо в списке | Переход на 6 треков назад / вперёд |
 | A | Открыть / играть / войти через телефон / редактировать токен |
-| X | Пауза / подтвердить вход по токену |
+| X | Пауза / токен / исполнитель из альбома / удалить загрузку |
+| Касание DL | Скачать текущий трек в фоне |
 | L / R | Предыдущий / следующий трек |
-| Y | Обновить раздел / войти через телефон |
+| Y | Обновить раздел / войти через телефон / лайк текущего трека |
 | L на экране входа | Отдельный вход по OAuth-токену |
 | B | Главное меню / экран аккаунта / назад |
 | SELECT | Переключить русский и английский |
@@ -110,7 +115,7 @@ SD:/
 
 ### Сборка
 
-Установите [devkitPro](https://devkitpro.org/wiki/Getting_Started) с группой `3ds-dev` и пакетами `3ds-curl`, `3ds-mpg123`. Затем установите [OpenDSP](https://github.com/Cellenseres/OpenDSP):
+Установите [devkitPro](https://devkitpro.org/wiki/Getting_Started) с группой `3ds-dev` и пакетами `3ds-curl`, `3ds-mpg123`, `3ds-libjpeg-turbo`. Затем установите [OpenDSP](https://github.com/Cellenseres/OpenDSP):
 
 ```sh
 git clone https://github.com/Cellenseres/OpenDSP.git
@@ -130,14 +135,6 @@ yandex-music-3ds.3dsx
 yandex-music-3ds.smdh
 ```
 
-### Дальнейшее развитие
-
-- Поиск по каталогу.
-- Пользовательские плейлисты, альбомы и исполнители.
-- Обложки и расширенный экран воспроизведения.
-- Лайки и настройки «Моей волны».
-- Офлайн-загрузка и кэширование.
-
 ---
 
 ## English
@@ -152,6 +149,10 @@ A native homebrew client that connects directly from a Nintendo 3DS to Yandex Mu
 
 - **My Wave** using modern Rotor sessions with automatic batch continuation.
 - **Liked tracks** — all saved tracks with batches of 100 and page-based navigation.
+- Catalog search, user playlists, albums and artist pages.
+- Cover art, an expanded playback screen and like management.
+- Mood, diversity and language settings for My Wave.
+- Offline SD downloads with metadata, deletion and local playback.
 - MP3 playback with primary and fallback file-info endpoints.
 - Main menu, pause, track switching and automatic playback continuation.
 - Phone sign-in with push confirmation and 2FA support.
@@ -209,9 +210,10 @@ The code expires after five minutes. The 3DS continues automatically after confi
 | D-pad / Circle Pad up/down | Select a section or track |
 | Left / right in a track list | Move 6 tracks backward / forward |
 | A | Open / play / phone sign-in / edit token |
-| X | Pause / confirm token sign-in |
+| X | Pause / token / artist from album / delete download |
+| Touch DL | Download the current track in the background |
 | L / R | Previous / next track |
-| Y | Refresh section / phone sign-in |
+| Y | Refresh section / phone sign-in / like the current track |
 | L on sign-in screen | Standalone OAuth token sign-in |
 | B | Main menu / account / back |
 | SELECT | Switch between Russian and English |
@@ -236,7 +238,7 @@ The code expires after five minutes. The 3DS continues automatically after confi
 
 ### Building
 
-Install [devkitPro](https://devkitpro.org/wiki/Getting_Started) with the `3ds-dev` group and the `3ds-curl`, `3ds-mpg123` packages. Then install [OpenDSP](https://github.com/Cellenseres/OpenDSP):
+Install [devkitPro](https://devkitpro.org/wiki/Getting_Started) with the `3ds-dev` group and the `3ds-curl`, `3ds-mpg123`, `3ds-libjpeg-turbo` packages. Then install [OpenDSP](https://github.com/Cellenseres/OpenDSP):
 
 ```sh
 git clone https://github.com/Cellenseres/OpenDSP.git
@@ -251,18 +253,10 @@ make -j4
 
 The build produces `yandex-music-3ds.3dsx` and `yandex-music-3ds.smdh`.
 
-### Roadmap
-
-- Catalog search.
-- User playlists, albums and artist pages.
-- Cover art and an expanded playback screen.
-- Likes and My Wave settings.
-- Offline downloads and caching.
-
 ---
 
 ### Dependencies / Зависимости
 
-devkitARM, libctru, Citro2D/Citro3D, libcurl, mbedTLS, mpg123, OpenDSP and cJSON.
+devkitARM, libctru, Citro2D/Citro3D, libcurl, mbedTLS, mpg123, OpenDSP, libjpeg-turbo and cJSON.
 
 Yandex names and trademarks belong to their respective owners. / Названия и товарные знаки Яндекса принадлежат их правообладателям.

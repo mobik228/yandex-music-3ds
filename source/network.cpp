@@ -1,6 +1,7 @@
 #include "network.hpp"
 
 #include <3ds.h>
+#include <cstdio>
 #include <cstdlib>
 #include <malloc.h>
 
@@ -111,6 +112,31 @@ Response postJson(const std::string& url, const std::string& json,
     std::map<std::string, std::string> allHeaders = headers;
     allHeaders["Content-Type"] = "application/json";
     return request(url, allHeaders, &json, 30);
+}
+
+bool downloadFile(const std::string& url, const std::string& path, long timeoutSeconds) {
+    FILE* file = fopen(path.c_str(), "wb");
+    if (!file) return false;
+    CURL* curl = curl_easy_init();
+    if (!curl) {
+        fclose(file);
+        return false;
+    }
+    auto writeCallback = [](void* data, size_t size, size_t count, void* userData) -> size_t {
+        return fwrite(data, 1, size * count, static_cast<FILE*>(userData));
+    };
+    configure(curl);
+    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeCallback);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, file);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, timeoutSeconds);
+    curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);
+    const CURLcode result = curl_easy_perform(curl);
+    const bool success = result == CURLE_OK && fflush(file) == 0;
+    fclose(file);
+    curl_easy_cleanup(curl);
+    if (!success) remove(path.c_str());
+    return success;
 }
 
 std::string escape(CURL* curl, const std::string& value) {

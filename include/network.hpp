@@ -24,6 +24,7 @@ Response postForm(const std::string& url, const std::string& form,
                   const std::map<std::string, std::string>& headers = {});
 Response postJson(const std::string& url, const std::string& json,
                   const std::map<std::string, std::string>& headers = {});
+bool downloadFile(const std::string& url, const std::string& path, long timeoutSeconds = 180);
 std::string escape(CURL* curl, const std::string& value);
 
 }

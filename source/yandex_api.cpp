@@ -89,6 +89,8 @@ Track parseTrack(const cJSON* value) {
     track.id = stringField(value, "id");
     track.title = stringField(value, "title");
     track.durationSeconds = static_cast<int>(cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(value, "durationMs")) / 1000.0);
+    track.coverUri = stringField(value, "coverUri");
+    if (track.coverUri.empty()) track.coverUri = stringField(value, "ogImage");
     const cJSON* albums = cJSON_GetObjectItemCaseSensitive(value, "albums");
     if (cJSON_IsArray(albums) && cJSON_GetArraySize(albums) > 0) {
         track.albumId = stringField(cJSON_GetArrayItem(albums, 0), "id");
@@ -100,9 +102,29 @@ Track parseTrack(const cJSON* value) {
         const std::string name = stringField(artist, "name");
         if (name.empty()) continue;
         if (!track.artist.empty()) track.artist += ", ";
+        if (track.artistId.empty()) track.artistId = stringField(artist, "id");
         track.artist += name;
     }
     return track;
+}
+
+Album parseAlbum(const cJSON* value) {
+    Album album;
+    album.id = stringField(value, "id");
+    album.title = stringField(value, "title");
+    album.coverUri = stringField(value, "coverUri");
+    if (album.coverUri.empty()) album.coverUri = stringField(value, "ogImage");
+    album.year = static_cast<int>(cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(value, "year")));
+    const cJSON* artists = cJSON_GetObjectItemCaseSensitive(value, "artists");
+    const cJSON* artist = nullptr;
+    cJSON_ArrayForEach(artist, artists) {
+        const std::string name = stringField(artist, "name");
+        if (name.empty()) continue;
+        if (!album.artist.empty()) album.artist += ", ";
+        if (album.artistId.empty()) album.artistId = stringField(artist, "id");
+        album.artist += name;
+    }
+    return album;
 }
 }
 
@@ -291,6 +313,51 @@ bool YandexApi::loadLikedTracks(std::vector<Track>& tracks, std::string& error) 
             Track track = parseTrack(detail);
             const cJSON* available = cJSON_GetObjectItemCaseSensitive(detail, "available");
             if (!track.id.empty() && !track.title.empty() && !cJSON_IsFalse(available)) {
+                track.liked = true;
+                loaded.push_back(std::move(track));
+            }
+        }
+        cJSON_Delete(root);
+    }
+    tracks.swap(loaded);
+    return true;
+}
+
+bool YandexApi::loadTrackDetails(const std::vector<std::string>& ids, std::vector<Track>& tracks, std::string& error) {
+    std::vector<Track> loaded;
+    constexpr size_t BATCH_SIZE = 100;
+    for (size_t offset = 0; offset < ids.size(); offset += BATCH_SIZE) {
+        CURL* curl = curl_easy_init();
+        if (!curl) {
+            error = "Cannot initialize HTTP";
+            return false;
+        }
+        std::string form;
+        const size_t end = std::min(offset + BATCH_SIZE, ids.size());
+        for (size_t i = offset; i < end; ++i) {
+            if (!form.empty()) form += '&';
+            form += "track-ids=" + Network::escape(curl, ids[i]);
+        }
+        curl_easy_cleanup(curl);
+        form += "&with-positions=true";
+        const Network::Response response = Network::postForm(std::string(API_BASE) + "/tracks", form, {
+            {"Authorization", "OAuth " + m_token},
+            {"Accept-Language", m_language},
+        });
+        if (!response.ok()) {
+            error = responseError(response);
+            return false;
+        }
+        cJSON* root = cJSON_Parse(response.body.c_str());
+        if (!root) {
+            error = "Invalid track details response";
+            return false;
+        }
+        const cJSON* value = nullptr;
+        cJSON_ArrayForEach(value, payload(root)) {
+            Track track = parseTrack(value);
+            if (!track.id.empty() && !track.title.empty() &&
+                !cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(value, "available"))) {
                 loaded.push_back(std::move(track));
             }
         }
@@ -381,6 +448,246 @@ bool YandexApi::loadWaveTracks(const std::vector<std::string>& queue, std::vecto
     }
     cJSON_Delete(root);
     tracks.swap(loaded);
+    return true;
+}
+
+bool YandexApi::searchTracks(const std::string& query, std::vector<Track>& tracks, std::string& error) {
+    CURL* curl = curl_easy_init();
+    if (!curl) {
+        error = "Cannot initialize HTTP";
+        return false;
+    }
+    const std::string escapedQuery = Network::escape(curl, query);
+    curl_easy_cleanup(curl);
+    const Network::Response response = Network::get(std::string(API_BASE) +
+        "/search?text=" + escapedQuery + "&type=track&page=0&pageSize=100", {
+        {"Authorization", "OAuth " + m_token},
+        {"Accept-Language", m_language},
+    });
+    if (!response.ok()) {
+        error = responseError(response);
+        return false;
+    }
+    cJSON* root = cJSON_Parse(response.body.c_str());
+    if (!root) {
+        error = "Invalid search response";
+        return false;
+    }
+    const cJSON* group = cJSON_GetObjectItemCaseSensitive(payload(root), "tracks");
+    const cJSON* results = cJSON_GetObjectItemCaseSensitive(group, "results");
+    std::vector<Track> loaded;
+    const cJSON* value = nullptr;
+    cJSON_ArrayForEach(value, results) {
+        Track track = parseTrack(value);
+        if (!track.id.empty() && !track.title.empty() &&
+            !cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(value, "available"))) {
+            loaded.push_back(std::move(track));
+        }
+    }
+    cJSON_Delete(root);
+    tracks.swap(loaded);
+    return true;
+}
+
+bool YandexApi::loadPlaylists(std::vector<Playlist>& playlists, std::string& error) {
+    const Network::Response response = Network::get(std::string(API_BASE) + "/users/" + m_accountUid + "/playlists", {
+        {"Authorization", "OAuth " + m_token}, {"Accept-Language", m_language},
+    });
+    if (!response.ok()) {
+        error = responseError(response);
+        return false;
+    }
+    cJSON* root = cJSON_Parse(response.body.c_str());
+    if (!root) {
+        error = "Invalid playlists response";
+        return false;
+    }
+    std::vector<Playlist> loaded;
+    const cJSON* value = nullptr;
+    cJSON_ArrayForEach(value, payload(root)) {
+        Playlist playlist;
+        playlist.uid = stringField(value, "uid");
+        playlist.kind = stringField(value, "kind");
+        playlist.title = stringField(value, "title");
+        playlist.trackCount = static_cast<int>(cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(value, "trackCount")));
+        if (playlist.uid.empty()) playlist.uid = m_accountUid;
+        if (!playlist.kind.empty() && !playlist.title.empty()) loaded.push_back(std::move(playlist));
+    }
+    cJSON_Delete(root);
+    playlists.swap(loaded);
+    return true;
+}
+
+bool YandexApi::loadPlaylistTracks(const Playlist& playlist, std::vector<Track>& tracks, std::string& error) {
+    const Network::Response response = Network::get(std::string(API_BASE) + "/users/" + playlist.uid +
+        "/playlists/" + playlist.kind, {
+        {"Authorization", "OAuth " + m_token}, {"Accept-Language", m_language},
+    });
+    if (!response.ok()) {
+        error = responseError(response);
+        return false;
+    }
+    cJSON* root = cJSON_Parse(response.body.c_str());
+    if (!root) {
+        error = "Invalid playlist response";
+        return false;
+    }
+    const cJSON* items = cJSON_GetObjectItemCaseSensitive(payload(root), "tracks");
+    std::vector<std::string> ids;
+    const cJSON* item = nullptr;
+    cJSON_ArrayForEach(item, items) {
+        const cJSON* fullTrack = cJSON_GetObjectItemCaseSensitive(item, "track");
+        const cJSON* source = cJSON_IsObject(fullTrack) ? fullTrack : item;
+        const std::string id = stringField(source, "id");
+        if (id.empty()) continue;
+        std::string albumId = stringField(item, "albumId");
+        if (albumId.empty()) {
+            const cJSON* albums = cJSON_GetObjectItemCaseSensitive(source, "albums");
+            if (cJSON_IsArray(albums) && cJSON_GetArraySize(albums) > 0) {
+                albumId = stringField(cJSON_GetArrayItem(albums, 0), "id");
+            }
+        }
+        ids.push_back(albumId.empty() ? id : id + ":" + albumId);
+    }
+    cJSON_Delete(root);
+    return loadTrackDetails(ids, tracks, error);
+}
+
+bool YandexApi::loadLikedAlbums(std::vector<Album>& albums, std::string& error) {
+    const Network::Response response = Network::get(std::string(API_BASE) + "/users/" + m_accountUid +
+        "/likes/albums?rich=true", {
+        {"Authorization", "OAuth " + m_token}, {"Accept-Language", m_language},
+    });
+    if (!response.ok()) {
+        error = responseError(response);
+        return false;
+    }
+    cJSON* root = cJSON_Parse(response.body.c_str());
+    if (!root) {
+        error = "Invalid albums response";
+        return false;
+    }
+    std::vector<Album> loaded;
+    const cJSON* item = nullptr;
+    cJSON_ArrayForEach(item, payload(root)) {
+        const cJSON* value = cJSON_GetObjectItemCaseSensitive(item, "album");
+        if (!cJSON_IsObject(value)) value = item;
+        Album album = parseAlbum(value);
+        if (!album.id.empty() && !album.title.empty()) loaded.push_back(std::move(album));
+    }
+    cJSON_Delete(root);
+    albums.swap(loaded);
+    return true;
+}
+
+bool YandexApi::loadAlbumTracks(const std::string& albumId, std::vector<Track>& tracks, std::string& error) {
+    const Network::Response response = Network::get(std::string(API_BASE) + "/albums/" + albumId + "/with-tracks", {
+        {"Authorization", "OAuth " + m_token}, {"Accept-Language", m_language},
+    });
+    if (!response.ok()) {
+        error = responseError(response);
+        return false;
+    }
+    cJSON* root = cJSON_Parse(response.body.c_str());
+    if (!root) {
+        error = "Invalid album response";
+        return false;
+    }
+    const cJSON* volumes = cJSON_GetObjectItemCaseSensitive(payload(root), "volumes");
+    std::vector<Track> loaded;
+    const cJSON* volume = nullptr;
+    cJSON_ArrayForEach(volume, volumes) {
+        const cJSON* value = nullptr;
+        cJSON_ArrayForEach(value, volume) {
+            Track track = parseTrack(value);
+            if (!track.id.empty() && !track.title.empty() &&
+                !cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(value, "available"))) {
+                loaded.push_back(std::move(track));
+            }
+        }
+    }
+    cJSON_Delete(root);
+    tracks.swap(loaded);
+    return true;
+}
+
+bool YandexApi::loadArtist(const std::string& artistId, ArtistInfo& artist, std::string& error) {
+    const Network::Response response = Network::get(std::string(API_BASE) + "/artists/" + artistId, {
+        {"Authorization", "OAuth " + m_token}, {"Accept-Language", m_language},
+    });
+    if (!response.ok()) {
+        error = responseError(response);
+        return false;
+    }
+    cJSON* root = cJSON_Parse(response.body.c_str());
+    if (!root) {
+        error = "Invalid artist response";
+        return false;
+    }
+    const cJSON* data = payload(root);
+    artist.id = artistId;
+    artist.name = stringField(data, "name");
+    artist.popularTracks.clear();
+    artist.albums.clear();
+    const cJSON* track = nullptr;
+    cJSON_ArrayForEach(track, cJSON_GetObjectItemCaseSensitive(data, "popularTracks")) {
+        Track value = parseTrack(track);
+        if (!value.id.empty() && !value.title.empty()) artist.popularTracks.push_back(std::move(value));
+    }
+    const cJSON* album = nullptr;
+    cJSON_ArrayForEach(album, cJSON_GetObjectItemCaseSensitive(data, "albums")) {
+        Album value = parseAlbum(album);
+        if (!value.id.empty() && !value.title.empty()) artist.albums.push_back(std::move(value));
+    }
+    cJSON_Delete(root);
+    return true;
+}
+
+bool YandexApi::setTrackLiked(const Track& track, bool liked, std::string& error) {
+    CURL* curl = curl_easy_init();
+    if (!curl) {
+        error = "Cannot initialize HTTP";
+        return false;
+    }
+    const std::string escapedId = Network::escape(curl, track.id);
+    curl_easy_cleanup(curl);
+    const Network::Response response = Network::postForm(std::string(API_BASE) + "/users/" + m_accountUid +
+        (liked ? "/likes/tracks/add-multiple" : "/likes/tracks/remove"), "track-ids=" + escapedId, {
+        {"Authorization", "OAuth " + m_token}, {"Accept-Language", m_language},
+    });
+    if (!response.ok()) {
+        error = responseError(response);
+        return false;
+    }
+    return true;
+}
+
+bool YandexApi::setWaveSettings(const WaveSettings& settings, std::string& error) {
+    cJSON* body = cJSON_CreateObject();
+    if (!body) {
+        error = "Out of memory";
+        return false;
+    }
+    cJSON_AddStringToObject(body, "moodEnergy", settings.moodEnergy.c_str());
+    cJSON_AddStringToObject(body, "diversity", settings.diversity.c_str());
+    cJSON_AddStringToObject(body, "language", settings.language.c_str());
+    cJSON_AddStringToObject(body, "type", "rotor");
+    char* printed = cJSON_PrintUnformatted(body);
+    cJSON_Delete(body);
+    if (!printed) {
+        error = "Out of memory";
+        return false;
+    }
+    const Network::Response response = Network::postJson(
+        std::string(API_BASE) + "/rotor/station/user:onyourwave/settings3", printed, {
+        {"Authorization", "OAuth " + m_token}, {"Accept-Language", m_language},
+    });
+    free(printed);
+    if (!response.ok()) {
+        error = responseError(response);
+        return false;
+    }
+    m_waveSessionId.clear();
     return true;
 }
 

@@ -1,5 +1,7 @@
 #include "audio_player.hpp"
+#include "cover_image.hpp"
 #include "network.hpp"
+#include "offline_store.hpp"
 #include "yandex_api.hpp"
 
 #include <3ds.h>
@@ -20,8 +22,14 @@ constexpr u32 TEXT = C2D_Color32(0xff, 0xff, 0xff, 0xff);
 constexpr u32 MUTED = C2D_Color32(0xa8, 0xa8, 0xb2, 0xff);
 constexpr const char* SESSION_PATH = "sdmc:/3ds/yandex-music/session.dat";
 constexpr const char* LANGUAGE_PATH = "sdmc:/3ds/yandex-music/language.txt";
+std::string g_listTitle;
+CoverImage g_cover;
+std::string g_coverTrack;
+OfflineStore g_offline;
+bool g_offlineView = false;
 
 enum class Language { Ru, En };
+enum class LibraryView { None, Playlists, Albums, Artist, WaveSettings, Downloads };
 
 std::string tr(Language language, const char* russian, const char* english) {
     return language == Language::En ? english : russian;
@@ -148,7 +156,7 @@ void renderAuth(Ui& ui, const std::string& status, Language language) {
     C2D_DrawRectSolid(8, 108, 0.2f, 304, 62, PANEL);
     ui.text(16, 120, 0.48f, TEXT, tr(language, "L — по OAuth-токену", "L — using an OAuth token"));
     ui.text(16, 146, 0.34f, MUTED, tr(language, "Отдельный способ входа", "Alternative sign-in method"));
-    ui.text(8, 211, 0.34f, MUTED, tr(language, "SELECT English  B Назад", "SELECT Русский  B Back"));
+    ui.text(8, 211, 0.34f, MUTED, tr(language, "SELECT English  B Загрузки/Назад", "SELECT Русский  B Downloads/Back"));
     ui.end();
 }
 
@@ -197,30 +205,66 @@ void renderTokenLogin(Ui& ui, const std::string& token, const std::string& statu
 }
 
 void renderHome(Ui& ui, const std::string& account, int selected, const std::string& status, Language language) {
+    const std::string names[7] = {
+        tr(language, "Моя волна", "My Wave"), tr(language, "Мне нравится", "Liked tracks"),
+        tr(language, "Поиск", "Search"), tr(language, "Плейлисты", "Playlists"),
+        tr(language, "Альбомы", "Albums"), tr(language, "Загрузки", "Downloads"),
+        tr(language, "Настройки Волны", "My Wave settings")
+    };
+    const std::string descriptions[7] = {
+        tr(language, "Персональные рекомендации с продолжением", "Personal recommendations with continuation"),
+        tr(language, "Все сохранённые треки", "All saved tracks"),
+        tr(language, "Поиск по каталогу Яндекс Музыки", "Search the Yandex Music catalog"),
+        tr(language, "Ваши плейлисты", "Your playlists"),
+        tr(language, "Понравившиеся альбомы и исполнители", "Liked albums and artist pages"),
+        tr(language, "Музыка на SD-карте без интернета", "Music on SD card without internet"),
+        tr(language, "Настроение, разнообразие и язык", "Mood, diversity and language")
+    };
     ui.begin();
     C2D_SceneBegin(ui.top);
     C2D_DrawRectSolid(0, 0, 0.2f, 400, 32, ACCENT);
     ui.text(12, 5, 0.55f, C2D_Color32(0, 0, 0, 0xff), tr(language, "Яндекс Музыка 3DS", "Yandex Music 3DS"));
     ui.text(12, 48, 0.5f, TEXT, account);
-    ui.text(12, 88, 0.62f, ACCENT, tr(language, "Моя волна", "My Wave"));
-    ui.text(12, 119, 0.4f, MUTED, tr(language, "Персональные рекомендации с продолжением", "Personal recommendations with automatic continuation"));
+    ui.text(12, 88, 0.62f, ACCENT, names[selected]);
+    ui.text(12, 119, 0.4f, MUTED, descriptions[selected]);
     ui.text(12, 165, 0.45f, TEXT, tr(language, "A — открыть раздел", "A — open section"));
     ui.text(12, 213, 0.4f, MUTED, status);
 
     C2D_SceneBegin(ui.bottom);
-    const std::string names[2] = {tr(language, "Моя волна", "My Wave"), tr(language, "Мне нравится", "Liked tracks")};
-    const std::string descriptions[2] = {
-        tr(language, "Рекомендации и новые треки", "Recommendations and new tracks"),
-        tr(language, "Твои сохранённые треки", "Your saved tracks")
-    };
-    for (int i = 0; i < 2; ++i) {
-        const float y = 32.0f + i * 72.0f;
-        C2D_DrawRectSolid(8, y, 0.2f, 304, 60, selected == i ? PANEL : BACKGROUND);
-        ui.text(16, y + 7, 0.5f, selected == i ? ACCENT : TEXT, names[i]);
-        ui.text(16, y + 33, 0.34f, MUTED, descriptions[i]);
+    for (int i = 0; i < 7; ++i) {
+        const float y = 17.0f + i * 27.0f;
+        if (i == selected) C2D_DrawRectSolid(4, y - 2, 0.2f, 312, 27, PANEL);
+        ui.text(12, y, 0.42f, i == selected ? ACCENT : TEXT, names[i]);
     }
     ui.text(8, 211, 0.34f, MUTED, tr(language, "A Открыть  B Аккаунт", "A Open  B Account"));
     ui.text(8, 226, 0.32f, MUTED, tr(language, "SELECT English  START Выход", "SELECT Русский  START Exit"));
+    ui.end();
+}
+
+void renderItems(Ui& ui, const std::string& title, const std::vector<std::string>& names,
+                 const std::vector<std::string>& subtitles, int selected, int scroll,
+                 const std::string& status, Language language, const std::string& footer) {
+    ui.begin();
+    C2D_SceneBegin(ui.top);
+    C2D_DrawRectSolid(0, 0, 0.2f, 400, 32, ACCENT);
+    ui.text(12, 5, 0.55f, C2D_Color32(0, 0, 0, 0xff), title);
+    if (selected >= 0 && selected < static_cast<int>(names.size())) {
+        ui.text(12, 66, 0.62f, ACCENT, names[selected]);
+        if (selected < static_cast<int>(subtitles.size())) ui.text(12, 104, 0.43f, TEXT, subtitles[selected]);
+    }
+    ui.text(12, 171, 0.43f, MUTED, tr(language, "A — открыть, B — назад", "A — open, B — back"));
+    ui.text(12, 213, 0.4f, MUTED, status);
+
+    C2D_SceneBegin(ui.bottom);
+    for (int row = 0; row < 6; ++row) {
+        const int index = scroll + row;
+        if (index >= static_cast<int>(names.size())) break;
+        const float y = 15.0f + row * 31.0f;
+        if (index == selected) C2D_DrawRectSolid(4, y - 2, 0.2f, 312, 30, PANEL);
+        ui.text(12, y, 0.42f, index == selected ? ACCENT : TEXT, names[index]);
+        if (index < static_cast<int>(subtitles.size())) ui.text(16, y + 15, 0.32f, MUTED, subtitles[index]);
+    }
+    ui.text(8, 222, 0.34f, MUTED, footer);
     ui.end();
 }
 
@@ -235,18 +279,26 @@ void render(Ui& ui, const std::vector<Track>& tracks, int selected, int scroll,
 
     if (nowPlaying >= 0 && nowPlaying < static_cast<int>(tracks.size())) {
         const Track& track = tracks[nowPlaying];
-        ui.text(12, 72, 0.62f, ACCENT, track.title);
-        ui.text(12, 102, 0.5f, TEXT, track.artist);
+        if (g_coverTrack != track.id) {
+            g_coverTrack = track.id;
+            g_cover.load(track);
+        }
+        if (g_cover.available()) g_cover.draw(12, 58);
+        const float textX = g_cover.available() ? 152.0f : 12.0f;
+        ui.text(textX, 62, 0.55f, ACCENT, track.title);
+        ui.text(textX, 91, 0.45f, TEXT, track.artist);
         const std::string state = player.paused() ? tr(language, "Пауза", "Paused") :
             (player.active() ? tr(language, "Воспроизведение", "Playing") : tr(language, "Загрузка", "Loading"));
-        ui.text(12, 132, 0.45f, MUTED, state + "  " + formatTime(player.currentSeconds()) +
+        ui.text(textX, 122, 0.4f, MUTED, state + "  " + formatTime(player.currentSeconds()) +
             " / " + formatTime(player.durationSeconds()));
-        C2D_DrawRectSolid(12, 161, 0.2f, 376, 8, PANEL);
+        ui.text(textX, 148, 0.36f, track.liked ? ACCENT : MUTED,
+            track.liked ? tr(language, "В «Мне нравится»", "Liked") : tr(language, "Не отмечено", "Not liked"));
+        C2D_DrawRectSolid(12, 190, 0.2f, 376, 8, PANEL);
         if (player.durationSeconds() > 0) {
             const float ratio = std::min(1.0f, static_cast<float>(player.currentSeconds()) / player.durationSeconds());
-            C2D_DrawRectSolid(12, 161, 0.3f, 376 * ratio, 8, ACCENT);
+            C2D_DrawRectSolid(12, 190, 0.3f, 376 * ratio, 8, ACCENT);
         }
-        ui.text(12, 179, 0.4f, MUTED, tr(language, "Буфер: ", "Buffer: ") +
+        ui.text(12, 204, 0.34f, MUTED, tr(language, "Буфер: ", "Buffer: ") +
             std::to_string(player.bufferedBytes() / 1024) + tr(language, " КБ", " KB"));
     } else if (!tracks.empty() && selected < static_cast<int>(tracks.size())) {
         const Track& track = tracks[selected];
@@ -261,9 +313,10 @@ void render(Ui& ui, const std::vector<Track>& tracks, int selected, int scroll,
     ui.text(12, 213, 0.4f, MUTED, status);
 
     C2D_SceneBegin(ui.bottom);
-    const std::string sectionTitle = waveMode ? tr(language, "Моя волна (", "My Wave (") :
-        tr(language, "Мне нравится (", "Liked tracks (");
+    const std::string sectionTitle = !g_listTitle.empty() ? g_listTitle + " (" : waveMode ?
+        tr(language, "Моя волна (", "My Wave (") : tr(language, "Мне нравится (", "Liked tracks (");
     ui.text(10, 5, 0.45f, ACCENT, sectionTitle + std::to_string(tracks.size()) + ")");
+    if (nowPlaying >= 0 && !g_offlineView) ui.text(282, 5, 0.38f, ACCENT, "DL");
     for (int row = 0; row < 6; ++row) {
         const int index = scroll + row;
         if (index >= static_cast<int>(tracks.size())) break;
@@ -276,7 +329,9 @@ void render(Ui& ui, const std::vector<Track>& tracks, int selected, int scroll,
         ui.text(18, y + 13, 0.34f, MUTED, track.artist);
     }
     ui.text(8, 211, 0.35f, MUTED, tr(language, "A Играть  X Пауза  L/R Трек", "A Play  X Pause  L/R Track"));
-    ui.text(8, 225, 0.31f, MUTED, tr(language, "Y Обновить B Назад SELECT English START Выход", "Y Refresh B Back SELECT Русский START Exit"));
+    const std::string controls = g_offlineView ? tr(language, "A Играть X Удалить B Назад START Выход", "A Play X Delete B Back START Exit") :
+        tr(language, "Y Обновить B Назад SELECT English START Выход", "Y Refresh B Back SELECT Русский START Exit");
+    ui.text(8, 225, 0.31f, MUTED, controls);
     ui.end();
 }
 
@@ -314,6 +369,42 @@ struct TrackRequest {
         thread = nullptr;
     }
 };
+
+struct DownloadRequest {
+    YandexApi* api = nullptr;
+    Track track;
+    std::string error;
+    std::atomic<bool> done{false};
+    bool success = false;
+    Thread thread = nullptr;
+
+    static void entry(void* argument) {
+        DownloadRequest* request = static_cast<DownloadRequest*>(argument);
+        std::string url;
+        if (request->api->getMp3Url(request->track, url, request->error)) {
+            request->success = g_offline.download(request->track, url, request->error);
+        }
+        request->done = true;
+    }
+
+    bool start(YandexApi& api, const Track& selectedTrack) {
+        if (thread) return false;
+        this->api = &api;
+        track = selectedTrack;
+        error.clear();
+        success = false;
+        done = false;
+        thread = threadCreate(entry, this, 64 * 1024, 0x30, -1, false);
+        return thread != nullptr;
+    }
+
+    void finish() {
+        if (!thread) return;
+        threadJoin(thread, U64_MAX);
+        threadFree(thread);
+        thread = nullptr;
+    }
+};
 }
 
 int main() {
@@ -324,7 +415,9 @@ int main() {
     AudioPlayer player;
     YandexApi api;
     TrackRequest trackRequest;
+    DownloadRequest downloadRequest;
     bool trackRequestPending = false;
+    bool downloadPending = false;
     std::vector<Track> tracks;
     std::string account;
     std::string status = tr(language, "Инициализация...", "Initializing...");
@@ -338,6 +431,15 @@ int main() {
     bool deviceFailed = false;
     bool homeScreen = false;
     bool waveMode = false;
+    LibraryView libraryView = LibraryView::None;
+    LibraryView trackReturnView = LibraryView::None;
+    std::vector<Playlist> playlists;
+    std::vector<Album> albums;
+    ArtistInfo artistInfo;
+    WaveSettings waveSettings;
+    bool artistAlbumsTab = false;
+    int librarySelected = 0;
+    int libraryScroll = 0;
     int homeSelected = 0;
     int selected = 0;
     int scroll = 0;
@@ -349,6 +451,8 @@ int main() {
     if (!romfsReady) status = tr(language, "Не удалось открыть ресурсы приложения", "Could not open application resources");
     renderAuth(ui, tr(language, "Запуск: сеть", "Startup: network"), language);
     if (!Network::init()) status = tr(language, "Не удалось инициализировать сеть", "Network initialization failed");
+
+    g_offline.load();
 
     auto refresh = [&]() {
         if (trackRequestPending) {
@@ -388,6 +492,9 @@ int main() {
         }
         account = api.accountName();
         homeScreen = true;
+        libraryView = LibraryView::None;
+        trackReturnView = LibraryView::None;
+        g_offlineView = false;
         homeSelected = 0;
         waveMode = false;
         status = tr(language, "Выберите раздел", "Choose a section");
@@ -421,6 +528,94 @@ int main() {
         status = tr(language, "Ожидание подтверждения...", "Waiting for confirmation...");
     };
 
+    auto prepareTracks = [&](const std::string& title, LibraryView returnView) {
+        player.stop();
+        homeScreen = false;
+        g_offlineView = false;
+        libraryView = LibraryView::None;
+        trackReturnView = returnView;
+        waveMode = false;
+        nowPlaying = -1;
+        tracks.clear();
+        selected = 0;
+        scroll = 0;
+        g_listTitle = title;
+        status = tr(language, "Загрузка треков...", "Loading tracks...");
+        render(ui, tracks, selected, scroll, nowPlaying, account, status, player, language, waveMode);
+    };
+
+    auto openPlaylists = [&]() {
+        homeScreen = false;
+        libraryView = LibraryView::Playlists;
+        librarySelected = 0;
+        libraryScroll = 0;
+        status = tr(language, "Загрузка плейлистов...", "Loading playlists...");
+        renderItems(ui, tr(language, "Плейлисты", "Playlists"), {}, {}, 0, 0, status, language, "B Back");
+        std::string error;
+        if (!api.loadPlaylists(playlists, error)) status = error;
+        else status = tr(language, "Готово", "Ready");
+    };
+
+    auto openAlbums = [&]() {
+        homeScreen = false;
+        libraryView = LibraryView::Albums;
+        librarySelected = 0;
+        libraryScroll = 0;
+        status = tr(language, "Загрузка альбомов...", "Loading albums...");
+        renderItems(ui, tr(language, "Альбомы", "Albums"), {}, {}, 0, 0, status, language, "B Back");
+        std::string error;
+        if (!api.loadLikedAlbums(albums, error)) status = error;
+        else status = tr(language, "Готово", "Ready");
+    };
+
+    auto openArtist = [&](const std::string& artistId) {
+        homeScreen = false;
+        libraryView = LibraryView::Artist;
+        librarySelected = 0;
+        libraryScroll = 0;
+        artistAlbumsTab = false;
+        status = tr(language, "Загрузка исполнителя...", "Loading artist...");
+        renderItems(ui, tr(language, "Исполнитель", "Artist"), {}, {}, 0, 0, status, language, "B Back");
+        std::string error;
+        if (!api.loadArtist(artistId, artistInfo, error)) status = error;
+        else status = tr(language, "Готово", "Ready");
+    };
+
+    auto openWaveSettings = [&]() {
+        homeScreen = false;
+        libraryView = LibraryView::WaveSettings;
+        librarySelected = 0;
+        status = tr(language, "A — сохранить настройки", "A — save settings");
+    };
+
+    auto openSearch = [&]() {
+        const std::string query = inputText("", tr(language, "Поиск треков", "Search tracks"), false);
+        if (query.empty()) return;
+        prepareTracks(tr(language, "Поиск: ", "Search: ") + query, LibraryView::None);
+        std::string error;
+        if (!api.searchTracks(query, tracks, error)) status = error;
+        else status = tracks.empty() ? tr(language, "Ничего не найдено", "Nothing found") : tr(language, "Готово", "Ready");
+    };
+
+    auto openDownloads = [&]() {
+        player.stop();
+        g_offline.load();
+        g_offlineView = true;
+        authScreen = false;
+        tokenScreen = false;
+        deviceScreen = false;
+        homeScreen = false;
+        libraryView = LibraryView::Downloads;
+        trackReturnView = LibraryView::None;
+        waveMode = false;
+        nowPlaying = -1;
+        tracks = g_offline.tracks;
+        selected = 0;
+        scroll = 0;
+        g_listTitle = tr(language, "Загрузки", "Downloads");
+        status = tracks.empty() ? tr(language, "Нет скачанных треков", "No downloaded tracks") : tr(language, "Офлайн-режим", "Offline mode");
+    };
+
     auto openSection = [&](int section) {
         if (trackRequestPending) {
             status = tr(language, "Дождитесь текущего запроса", "Wait for the current request");
@@ -428,6 +623,10 @@ int main() {
         }
         player.stop();
         homeScreen = false;
+        g_offlineView = false;
+        libraryView = LibraryView::None;
+        trackReturnView = LibraryView::None;
+        g_listTitle.clear();
         waveMode = section == 0;
         nowPlaying = -1;
         tracks.clear();
@@ -451,10 +650,51 @@ int main() {
             tr(language, "Готово", "Ready");
     };
 
+    auto openPlaylist = [&](const Playlist& playlist) {
+        prepareTracks(playlist.title, LibraryView::Playlists);
+        std::string error;
+        if (!api.loadPlaylistTracks(playlist, tracks, error)) status = error;
+        else status = tracks.empty() ? tr(language, "Плейлист пуст", "Playlist is empty") : tr(language, "Готово", "Ready");
+    };
+
+    auto openAlbum = [&](const Album& album, LibraryView returnView) {
+        prepareTracks(album.title, returnView);
+        std::string error;
+        if (!api.loadAlbumTracks(album.id, tracks, error)) status = error;
+        else status = tracks.empty() ? tr(language, "Альбом пуст", "Album is empty") : tr(language, "Готово", "Ready");
+    };
+
+    auto openArtistTracks = [&]() {
+        tracks = artistInfo.popularTracks;
+        player.stop();
+        homeScreen = false;
+        g_offlineView = false;
+        libraryView = LibraryView::None;
+        trackReturnView = LibraryView::Artist;
+        waveMode = false;
+        nowPlaying = -1;
+        selected = 0;
+        scroll = 0;
+        g_listTitle = artistInfo.name;
+        status = tracks.empty() ? tr(language, "Нет популярных треков", "No popular tracks") : tr(language, "Готово", "Ready");
+    };
+
     auto playTrack = [&](int index) {
         if (index < 0 || index >= static_cast<int>(tracks.size())) return;
         if (trackRequestPending) {
             status = tr(language, "Уже получаю ссылку на трек...", "Already requesting a track link...");
+            return;
+        }
+        const std::string localPath = g_offline.localPath(tracks[index].id);
+        if (!localPath.empty()) {
+            player.stop();
+            nowPlaying = index;
+            selected = index;
+            status = tr(language, "Локальное воспроизведение", "Local playback");
+            if (!player.init() || !player.play(localPath, tracks[index].durationSeconds)) {
+                status = tr(language, "Не удалось открыть локальный трек", "Could not open local track");
+                nowPlaying = -1;
+            }
             return;
         }
         player.stop();
@@ -506,6 +746,12 @@ int main() {
         hidScanInput();
         const u32 down = hidKeysDown();
         const u32 repeat = hidKeysDownRepeat();
+        bool downloadTouch = false;
+        if (down & KEY_TOUCH) {
+            touchPosition touch;
+            hidTouchRead(&touch);
+            downloadTouch = touch.px >= 270 && touch.py <= 28;
+        }
         if (down & KEY_START) break;
 
         if (down & KEY_SELECT) {
@@ -564,11 +810,100 @@ int main() {
                 tokenScreen = true;
                 status = tr(language, "Введите токен из браузера", "Enter the token shown by your browser");
             }
-            if ((down & KEY_B) && !readSession().empty()) refresh();
+            if (down & KEY_B) {
+                if (!readSession().empty()) refresh();
+                else openDownloads();
+            }
+        } else if (libraryView != LibraryView::None) {
+            int count = 0;
+            if (libraryView == LibraryView::Playlists) count = static_cast<int>(playlists.size());
+            else if (libraryView == LibraryView::Albums) count = static_cast<int>(albums.size());
+            else if (libraryView == LibraryView::Artist) {
+                count = static_cast<int>(artistAlbumsTab ? artistInfo.albums.size() : artistInfo.popularTracks.size());
+            } else if (libraryView == LibraryView::WaveSettings) count = 3;
+            else if (libraryView == LibraryView::Downloads) count = static_cast<int>(tracks.size());
+            if (count > 0) {
+                if (repeat & (KEY_DDOWN | KEY_CPAD_DOWN)) librarySelected = std::min(librarySelected + 1, count - 1);
+                if (repeat & (KEY_DUP | KEY_CPAD_UP)) librarySelected = std::max(librarySelected - 1, 0);
+                if (librarySelected < libraryScroll) libraryScroll = librarySelected;
+                if (librarySelected >= libraryScroll + 6) libraryScroll = librarySelected - 5;
+            }
+            if (libraryView == LibraryView::WaveSettings && (down & (KEY_DLEFT | KEY_DRIGHT))) {
+                const bool next = (down & KEY_DRIGHT) != 0;
+                if (librarySelected == 0) {
+                    static const char* values[] = {"all", "fun", "active", "calm", "sad"};
+                    int index = 0;
+                    for (int i = 0; i < 5; ++i) if (waveSettings.moodEnergy == values[i]) index = i;
+                    waveSettings.moodEnergy = values[(index + (next ? 1 : 4)) % 5];
+                } else if (librarySelected == 1) {
+                    static const char* values[] = {"default", "favorite", "popular", "discover"};
+                    int index = 0;
+                    for (int i = 0; i < 4; ++i) if (waveSettings.diversity == values[i]) index = i;
+                    waveSettings.diversity = values[(index + (next ? 1 : 3)) % 4];
+                } else {
+                    static const char* values[] = {"any", "russian", "not-russian"};
+                    int index = 0;
+                    for (int i = 0; i < 3; ++i) if (waveSettings.language == values[i]) index = i;
+                    waveSettings.language = values[(index + (next ? 1 : 2)) % 3];
+                }
+            }
+            if (down & KEY_A) {
+                if (libraryView == LibraryView::Playlists && !playlists.empty()) openPlaylist(playlists[librarySelected]);
+                else if (libraryView == LibraryView::Albums && !albums.empty()) openAlbum(albums[librarySelected], LibraryView::Albums);
+                else if (libraryView == LibraryView::Artist) {
+                    if (artistAlbumsTab && !artistInfo.albums.empty()) openAlbum(artistInfo.albums[librarySelected], LibraryView::Artist);
+                    else if (!artistAlbumsTab) openArtistTracks();
+                } else if (libraryView == LibraryView::Downloads && !tracks.empty()) {
+                    playTrack(librarySelected);
+                } else if (libraryView == LibraryView::WaveSettings) {
+                    status = tr(language, "Сохранение настроек...", "Saving settings...");
+                    std::string error;
+                    if (api.setWaveSettings(waveSettings, error)) {
+                        status = tr(language, "Настройки сохранены", "Settings saved");
+                        homeScreen = true;
+                        libraryView = LibraryView::None;
+                    } else status = error;
+                }
+            }
+            if (down & KEY_X) {
+                if (libraryView == LibraryView::Albums && !albums.empty() &&
+                    !albums[librarySelected].artistId.empty()) {
+                    openArtist(albums[librarySelected].artistId);
+                } else if (libraryView == LibraryView::Downloads && !tracks.empty() && !downloadPending) {
+                    player.stop();
+                    nowPlaying = -1;
+                    if (g_offline.remove(tracks[librarySelected].id)) {
+                        status = tr(language, "Загрузка удалена", "Download deleted");
+                        tracks = g_offline.tracks;
+                        librarySelected = std::max(0, std::min(librarySelected, static_cast<int>(tracks.size()) - 1));
+                    } else status = tr(language, "Не удалось удалить загрузку", "Could not delete download");
+                }
+            }
+            if ((down & (KEY_L | KEY_R)) && libraryView == LibraryView::Artist) {
+                artistAlbumsTab = !artistAlbumsTab;
+                librarySelected = 0;
+                libraryScroll = 0;
+            }
+            if (down & KEY_Y) {
+                if (libraryView == LibraryView::Playlists) openPlaylists();
+                else if (libraryView == LibraryView::Albums) openAlbums();
+            }
+            if (down & KEY_B) {
+                libraryView = LibraryView::None;
+                homeScreen = true;
+                status = tr(language, "Выберите раздел", "Choose a section");
+            }
         } else if (homeScreen) {
-            if (repeat & (KEY_DDOWN | KEY_CPAD_DOWN)) homeSelected = std::min(homeSelected + 1, 1);
+            if (repeat & (KEY_DDOWN | KEY_CPAD_DOWN)) homeSelected = std::min(homeSelected + 1, 6);
             if (repeat & (KEY_DUP | KEY_CPAD_UP)) homeSelected = std::max(homeSelected - 1, 0);
-            if (down & KEY_A) openSection(homeSelected);
+            if (down & KEY_A) {
+                if (homeSelected <= 1) openSection(homeSelected);
+                else if (homeSelected == 2) openSearch();
+                else if (homeSelected == 3) openPlaylists();
+                else if (homeSelected == 4) openAlbums();
+                else if (homeSelected == 5) openDownloads();
+                else openWaveSettings();
+            }
             if (down & KEY_Y) refresh();
             if (down & KEY_B) {
                 homeScreen = false;
@@ -596,14 +931,53 @@ int main() {
                     else playTrack(selected + 1);
                 }
             }
-            if (down & KEY_Y) openSection(waveMode ? 0 : 1);
+            if (((down & KEY_ZR) || downloadTouch) && !g_offlineView && nowPlaying >= 0 &&
+                nowPlaying < static_cast<int>(tracks.size()) && player.active()) {
+                const Track& track = tracks[nowPlaying];
+                if (g_offline.contains(track.id)) {
+                    status = tr(language, "Трек уже скачан", "Track is already downloaded");
+                } else if (downloadPending) {
+                    status = tr(language, "Загрузка уже выполняется", "Download is already running");
+                } else if (downloadRequest.start(api, track)) {
+                    downloadPending = true;
+                    status = tr(language, "Загрузка трека на SD...", "Downloading track to SD...");
+                } else {
+                    status = tr(language, "Не удалось начать загрузку", "Could not start download");
+                }
+            }
+            if (down & KEY_Y) {
+                if (nowPlaying >= 0 && nowPlaying < static_cast<int>(tracks.size()) && player.active()) {
+                    Track& track = tracks[nowPlaying];
+                    const bool liked = !track.liked;
+                    status = tr(language, "Обновление отметки «Мне нравится»...", "Updating like...");
+                    std::string error;
+                    if (api.setTrackLiked(track, liked, error)) {
+                        track.liked = liked;
+                        status = liked ? tr(language, "Добавлено в «Мне нравится»", "Added to liked tracks") :
+                            tr(language, "Удалено из «Мне нравится»", "Removed from liked tracks");
+                    } else status = error;
+                } else if (trackReturnView == LibraryView::None) {
+                    openSection(waveMode ? 0 : 1);
+                }
+            }
             if ((down & KEY_B) && !trackRequestPending) {
                 player.stop();
                 nowPlaying = -1;
                 tracks.clear();
-                homeScreen = true;
+                libraryView = trackReturnView;
+                trackReturnView = LibraryView::None;
+                homeScreen = libraryView == LibraryView::None;
+                if (g_offlineView && readSession().empty()) {
+                    libraryView = LibraryView::None;
+                    homeScreen = false;
+                    authScreen = true;
+                    g_offlineView = false;
+                    status = tr(language, "Войдите в аккаунт Яндекса", "Sign in to your Yandex account");
+                } else {
+                    status = tr(language, "Выберите раздел", "Choose a section");
+                }
+                g_listTitle.clear();
                 waveMode = false;
-                status = tr(language, "Выберите раздел", "Choose a section");
             }
 
             if (nowPlaying >= 0 && !player.active()) {
@@ -637,12 +1011,63 @@ int main() {
             }
         }
 
+        if (downloadPending && downloadRequest.done.load()) {
+            downloadPending = false;
+            downloadRequest.finish();
+            status = downloadRequest.success ? tr(language, "Трек скачан для офлайна", "Track downloaded for offline use") : downloadRequest.error;
+        }
+
         if (deviceScreen) {
             renderDeviceLogin(ui, deviceLogin, status, language);
         } else if (tokenScreen) {
             renderTokenLogin(ui, tokenInput, status, language);
         } else if (authScreen) {
             renderAuth(ui, status, language);
+        } else if (libraryView != LibraryView::None) {
+            std::string title;
+            std::vector<std::string> names;
+            std::vector<std::string> subtitles;
+            std::string footer = tr(language, "A Открыть  B Назад", "A Open  B Back");
+            if (libraryView == LibraryView::Playlists) {
+                title = tr(language, "Плейлисты", "Playlists");
+                for (const Playlist& playlist : playlists) {
+                    names.push_back(playlist.title);
+                    subtitles.push_back(std::to_string(playlist.trackCount) + tr(language, " треков", " tracks"));
+                }
+            } else if (libraryView == LibraryView::Albums) {
+                title = tr(language, "Альбомы", "Albums");
+                footer = tr(language, "A Открыть  X Исполнитель  B Назад", "A Open  X Artist  B Back");
+                for (const Album& album : albums) {
+                    names.push_back(album.title);
+                    subtitles.push_back(album.artist + (album.year ? " · " + std::to_string(album.year) : ""));
+                }
+            } else if (libraryView == LibraryView::Artist) {
+                title = artistInfo.name;
+                footer = tr(language, "L/R Вкладка  A Открыть  B Назад", "L/R Tab  A Open  B Back");
+                if (artistAlbumsTab) {
+                    for (const Album& album : artistInfo.albums) {
+                        names.push_back(album.title);
+                        subtitles.push_back(album.year ? std::to_string(album.year) : "");
+                    }
+                } else {
+                    for (const Track& track : artistInfo.popularTracks) {
+                        names.push_back(track.title);
+                        subtitles.push_back(track.artist);
+                    }
+                }
+            } else if (libraryView == LibraryView::WaveSettings) {
+                title = tr(language, "Настройки Волны", "My Wave settings");
+                names = {tr(language, "Настроение", "Mood and energy"), tr(language, "Разнообразие", "Diversity"), tr(language, "Язык", "Language")};
+                subtitles = {waveSettings.moodEnergy, waveSettings.diversity, waveSettings.language};
+                footer = tr(language, "←/→ Изменить  A Сохранить  B Назад", "Left/right Change  A Save  B Back");
+            } else if (libraryView == LibraryView::Downloads) {
+                title = tr(language, "Загрузки", "Downloads");
+            }
+            if (libraryView == LibraryView::Downloads) {
+                render(ui, tracks, librarySelected, libraryScroll, nowPlaying, account, status, player, language, false);
+            } else {
+                renderItems(ui, title, names, subtitles, librarySelected, libraryScroll, status, language, footer);
+            }
         } else if (homeScreen) {
             renderHome(ui, account, homeSelected, status, language);
         } else {
@@ -652,9 +1077,11 @@ int main() {
 
     wipe(tokenInput);
     trackRequest.finish();
+    downloadRequest.finish();
     player.stop();
     Network::shutdown();
     if (romfsReady) romfsExit();
+    g_cover.clear();
     C2D_TextBufDelete(ui.textBuffer);
     C2D_Fini();
     C3D_Fini();

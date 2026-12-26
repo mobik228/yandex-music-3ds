@@ -89,6 +89,29 @@ void AudioPlayer::downloadEntry(void* argument) {
 }
 
 void AudioPlayer::downloadLoop() {
+    if (m_url.compare(0, 6, "sdmc:") == 0) {
+        FILE* file = fopen(m_url.c_str(), "rb");
+        if (!file) {
+            m_errorCode = -5;
+            m_failed = true;
+            m_downloadDone = true;
+            return;
+        }
+        uint8_t buffer[16384];
+        while (!m_stop.load()) {
+            const size_t bytes = fread(buffer, 1, sizeof(buffer), file);
+            if (bytes == 0) break;
+            if (writeStream(buffer, bytes) != bytes) {
+                m_errorCode = -6;
+                m_failed = true;
+                break;
+            }
+        }
+        fclose(file);
+        m_downloadDone = true;
+        return;
+    }
+
     Network::Response response = Network::get(m_url, {}, 120);
     if (response.transportError == CURLE_OPERATION_TIMEDOUT && !m_stop.load()) {
         response = Network::get(m_url, {}, 120);
