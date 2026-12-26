@@ -7,9 +7,13 @@
 [![Platform](https://img.shields.io/badge/platform-Nintendo%203DS-red)](#)
 [![C++17](https://img.shields.io/badge/language-C%2B%2B17-blue)](#)
 [![Localization](https://img.shields.io/badge/localization-RU%20%2F%20EN-success)](#)
-[![Status](https://img.shields.io/badge/status-experimental-orange)](#)
+[![Final release](https://img.shields.io/badge/final%20release-v0.2.3-brightgreen)](https://github.com/mobik228/yandex-music-3ds/releases/tag/v0.2.3)
 
 **[Русский](#русский) · [English](#english)**
+
+### Финальный релиз / Final release: v0.2.3
+
+**[Скачать установочный ZIP / Download the installer ZIP](https://github.com/mobik228/yandex-music-3ds/releases/download/v0.2.3/yandex-music-3ds-v0.2.3.zip)**
 
 ---
 
@@ -19,7 +23,7 @@
 
 Приложение работает непосредственно на 3DS с кастомной прошивкой и подключается к Яндекс Музыке через Wi-Fi. Компьютер после установки не нужен.
 
-> Проект находится на стадии аппаратного тестирования. Он не связан с Яндексом и использует неофициальный API.
+> Текущая финальная версия — **v0.2.3**. Проект не связан с Яндексом и использует неофициальный API.
 
 ### Возможности
 
@@ -193,7 +197,7 @@ yandex-music-3ds.smdh
 
 A native homebrew client that connects directly from a Nintendo 3DS to Yandex Music over Wi-Fi. No computer is required after installation.
 
-> This is an experimental project undergoing hardware testing. It is not affiliated with Yandex and uses an unofficial API.
+> The current final release is **v0.2.3**. This project is not affiliated with Yandex and uses an unofficial API.
 
 ### Features
 
