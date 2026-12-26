@@ -29,7 +29,7 @@ OfflineStore g_offline;
 bool g_offlineView = false;
 
 enum class Language { Ru, En };
-enum class LibraryView { None, Playlists, Albums, Artist, WaveSettings, Downloads };
+enum class LibraryView { None, Playlists, Albums, Artist, WaveSettings, Downloads, Help };
 
 std::string tr(Language language, const char* russian, const char* english) {
     return language == Language::En ? english : russian;
@@ -205,20 +205,22 @@ void renderTokenLogin(Ui& ui, const std::string& token, const std::string& statu
 }
 
 void renderHome(Ui& ui, const std::string& account, int selected, const std::string& status, Language language) {
-    const std::string names[7] = {
+    const std::string names[8] = {
         tr(language, "Моя волна", "My Wave"), tr(language, "Мне нравится", "Liked tracks"),
         tr(language, "Поиск", "Search"), tr(language, "Плейлисты", "Playlists"),
         tr(language, "Альбомы", "Albums"), tr(language, "Загрузки", "Downloads"),
-        tr(language, "Настройки Волны", "My Wave settings")
+        tr(language, "Настройки Волны", "My Wave settings"),
+        tr(language, "Справка", "Help")
     };
-    const std::string descriptions[7] = {
+    const std::string descriptions[8] = {
         tr(language, "Персональные рекомендации с продолжением", "Personal recommendations with continuation"),
         tr(language, "Все сохранённые треки", "All saved tracks"),
         tr(language, "Поиск по каталогу Яндекс Музыки", "Search the Yandex Music catalog"),
         tr(language, "Ваши плейлисты", "Your playlists"),
         tr(language, "Понравившиеся альбомы и исполнители", "Liked albums and artist pages"),
         tr(language, "Музыка на SD-карте без интернета", "Music on SD card without internet"),
-        tr(language, "Настроение, разнообразие и язык", "Mood, diversity and language")
+        tr(language, "Настроение, разнообразие и язык", "Mood, diversity and language"),
+        tr(language, "Все функции и управление по экранам", "All features and controls by screen")
     };
     ui.begin();
     C2D_SceneBegin(ui.top);
@@ -231,9 +233,9 @@ void renderHome(Ui& ui, const std::string& account, int selected, const std::str
     ui.text(12, 213, 0.4f, MUTED, status);
 
     C2D_SceneBegin(ui.bottom);
-    for (int i = 0; i < 7; ++i) {
-        const float y = 17.0f + i * 27.0f;
-        if (i == selected) C2D_DrawRectSolid(4, y - 2, 0.2f, 312, 27, PANEL);
+    for (int i = 0; i < 8; ++i) {
+        const float y = 12.0f + i * 24.0f;
+        if (i == selected) C2D_DrawRectSolid(4, y - 2, 0.2f, 312, 24, PANEL);
         ui.text(12, y, 0.42f, i == selected ? ACCENT : TEXT, names[i]);
     }
     ui.text(8, 211, 0.34f, MUTED, tr(language, "A Открыть  B Аккаунт", "A Open  B Account"));
@@ -265,6 +267,40 @@ void renderItems(Ui& ui, const std::string& title, const std::vector<std::string
         if (index < static_cast<int>(subtitles.size())) ui.text(16, y + 15, 0.32f, MUTED, subtitles[index]);
     }
     ui.text(8, 222, 0.34f, MUTED, footer);
+    ui.end();
+}
+
+void renderHelp(Ui& ui, int page, const std::string& status, Language language) {
+    static const char* russianTop[3] = {
+        "A — играть / выбрать\nX — пауза / продолжить\nL / R — предыдущий / следующий\nY — лайк текущего трека\nDL касанием — скачать трек",
+        "A / Y — вход через телефон\nL — вход по OAuth-токену\nB — загрузки или назад\nSELECT — русский / английский\nSTART — выход",
+        "A — открыть раздел\nY — обновить список\nX — исполнитель / удалить загрузку\nB — назад\nL / R — вкладки исполнителя"
+    };
+    static const char* englishTop[3] = {
+        "A — play / select\nX — pause / resume\nL / R — previous / next track\nY — like the current track\nTouch DL — download track",
+        "A / Y — phone sign-in\nL — OAuth token sign-in\nB — downloads or back\nSELECT — Russian / English\nSTART — exit",
+        "A — open section\nY — refresh list\nX — artist / delete download\nB — back\nL / R — artist tabs"
+    };
+    static const char* russianBottom[3] = {
+        "↑ / ↓ — на один трек\n← / → — на шесть треков\n\nВо время загрузки DL музыка\nпродолжает играть.",
+        "Телефон: открой ya.ru/device\nи введи код с экрана.\n\nЗагрузки доступны без входа.",
+        "В настройках Волны:\n← / → — изменить значение\nA — сохранить\n\nB — назад"
+    };
+    static const char* englishBottom[3] = {
+        "Up / down — one track\nLeft / right — six tracks\n\nDuring DL downloads, music\nkeeps playing.",
+        "Phone: open ya.ru/device\nand enter the shown code.\n\nDownloads work without sign-in.",
+        "In My Wave settings:\nLeft / right — change value\nA — save\n\nB — back"
+    };
+    const std::string titles[3] = {tr(language, "Воспроизведение", "Playback"), tr(language, "Авторизация", "Sign-in"), tr(language, "Разделы", "Library screens")};
+    ui.begin();
+    C2D_SceneBegin(ui.top);
+    C2D_DrawRectSolid(0, 0, 0.2f, 400, 32, ACCENT);
+    ui.text(12, 5, 0.5f, C2D_Color32(0, 0, 0, 0xff), titles[page] + " " + std::to_string(page + 1) + "/3");
+    ui.text(14, 49, 0.43f, TEXT, language == Language::Ru ? russianTop[page] : englishTop[page]);
+    ui.text(12, 213, 0.4f, MUTED, status);
+    C2D_SceneBegin(ui.bottom);
+    ui.text(12, 24, 0.42f, TEXT, language == Language::Ru ? russianBottom[page] : englishBottom[page]);
+    ui.text(8, 217, 0.35f, MUTED, tr(language, "L/R Страница  B Назад", "L/R Page  B Back"));
     ui.end();
 }
 
@@ -440,6 +476,7 @@ int main() {
     bool artistAlbumsTab = false;
     int librarySelected = 0;
     int libraryScroll = 0;
+    int helpPage = 0;
     int homeSelected = 0;
     int selected = 0;
     int scroll = 0;
@@ -586,6 +623,13 @@ int main() {
         libraryView = LibraryView::WaveSettings;
         librarySelected = 0;
         status = tr(language, "A — сохранить настройки", "A — save settings");
+    };
+
+    auto openHelp = [&]() {
+        homeScreen = false;
+        libraryView = LibraryView::Help;
+        librarySelected = 0;
+        status = tr(language, "L/R — страницы справки", "L/R — help pages");
     };
 
     auto openSearch = [&]() {
@@ -879,10 +923,14 @@ int main() {
                     } else status = tr(language, "Не удалось удалить загрузку", "Could not delete download");
                 }
             }
-            if ((down & (KEY_L | KEY_R)) && libraryView == LibraryView::Artist) {
-                artistAlbumsTab = !artistAlbumsTab;
-                librarySelected = 0;
-                libraryScroll = 0;
+            if (down & (KEY_L | KEY_R)) {
+                if (libraryView == LibraryView::Artist) {
+                    artistAlbumsTab = !artistAlbumsTab;
+                    librarySelected = 0;
+                    libraryScroll = 0;
+                } else if (libraryView == LibraryView::Help) {
+                    helpPage = (helpPage + ((down & KEY_R) ? 1 : 2)) % 3;
+                }
             }
             if (down & KEY_Y) {
                 if (libraryView == LibraryView::Playlists) openPlaylists();
@@ -894,7 +942,7 @@ int main() {
                 status = tr(language, "Выберите раздел", "Choose a section");
             }
         } else if (homeScreen) {
-            if (repeat & (KEY_DDOWN | KEY_CPAD_DOWN)) homeSelected = std::min(homeSelected + 1, 6);
+            if (repeat & (KEY_DDOWN | KEY_CPAD_DOWN)) homeSelected = std::min(homeSelected + 1, 7);
             if (repeat & (KEY_DUP | KEY_CPAD_UP)) homeSelected = std::max(homeSelected - 1, 0);
             if (down & KEY_A) {
                 if (homeSelected <= 1) openSection(homeSelected);
@@ -902,7 +950,8 @@ int main() {
                 else if (homeSelected == 3) openPlaylists();
                 else if (homeSelected == 4) openAlbums();
                 else if (homeSelected == 5) openDownloads();
-                else openWaveSettings();
+                else if (homeSelected == 6) openWaveSettings();
+                else openHelp();
             }
             if (down & KEY_Y) refresh();
             if (down & KEY_B) {
@@ -1063,7 +1112,9 @@ int main() {
             } else if (libraryView == LibraryView::Downloads) {
                 title = tr(language, "Загрузки", "Downloads");
             }
-            if (libraryView == LibraryView::Downloads) {
+            if (libraryView == LibraryView::Help) {
+                renderHelp(ui, helpPage, status, language);
+            } else if (libraryView == LibraryView::Downloads) {
                 render(ui, tracks, librarySelected, libraryScroll, nowPlaying, account, status, player, language, false);
             } else {
                 renderItems(ui, title, names, subtitles, librarySelected, libraryScroll, status, language, footer);

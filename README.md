@@ -82,19 +82,70 @@ SD:/
 
 ### Управление
 
+#### Авторизация
+
 | Кнопка | Действие |
 | --- | --- |
-| Стрелки / Circle Pad вверх/вниз | Выбор раздела или трека |
-| Влево / вправо в списке | Переход на 6 треков назад / вперёд |
-| A | Открыть / играть / войти через телефон / редактировать токен |
-| X | Пауза / токен / исполнитель из альбома / удалить загрузку |
-| Касание DL | Скачать текущий трек в фоне |
-| L / R | Предыдущий / следующий трек |
-| Y | Обновить раздел / войти через телефон / лайк текущего трека |
-| L на экране входа | Отдельный вход по OAuth-токену |
-| B | Главное меню / экран аккаунта / назад |
+| A / Y | Вход через телефон на `ya.ru/device` |
+| L | Отдельный вход по OAuth-токену |
+| A на экране токена | Открыть клавиатуру и изменить токен |
+| X на экране токена | Подтвердить вход |
+| B | Вернуться назад или открыть загрузки без аккаунта |
+
+#### Главное меню и списки
+
+| Кнопка | Действие |
+| --- | --- |
+| Вверх / вниз | Выбор раздела, плейлиста, альбома или трека |
+| Влево / вправо в списке треков | Переход на 6 позиций назад / вперёд |
+| A | Открыть раздел, плейлист, альбом или список популярных треков |
+| Y | Обновить текущий раздел |
+| B | Вернуться в предыдущий раздел или главное меню |
+
+#### Воспроизведение
+
+| Кнопка | Действие |
+| --- | --- |
+| A | Воспроизвести выбранный трек |
+| X | Пауза / продолжить |
+| L / R | Предыдущий / следующий трек; на последнем элементе Волны загружается новая партия |
+| Y | Добавить или снять лайк у текущего трека |
+| Касание **DL** | Скачать текущий трек на SD в фоне |
+| B | Остановить трек и вернуться назад |
+
+#### Альбомы и исполнители
+
+| Кнопка | Действие |
+| --- | --- |
+| A на альбоме | Открыть треки альбома |
+| X на альбоме | Открыть страницу исполнителя |
+| L / R на странице исполнителя | Переключить популярные треки и альбомы |
+| A на исполнителе | Открыть выбранный альбом или популярные треки |
+
+#### Настройки Волны
+
+| Кнопка | Действие |
+| --- | --- |
+| Вверх / вниз | Выбрать настроение, разнообразие или язык |
+| Влево / вправо | Изменить значение |
+| A | Сохранить настройки и сбросить текущую Rotor-сессию |
+| B | Выйти без сохранения |
+
+#### Загрузки и справка
+
+| Кнопка | Действие |
+| --- | --- |
+| A на загрузке | Локальное воспроизведение MP3 без сети |
+| X на загрузке | Удалить MP3 и метаданные с SD |
+| L / R в справке | Переключить три страницы управления |
+| B | Назад |
+
+#### Общие кнопки
+
+| Кнопка | Действие |
+| --- | --- |
 | SELECT | Переключить русский и английский |
-| START | Выход |
+| START | Выйти из приложения |
 
 ### Безопасность
 
@@ -205,19 +256,70 @@ The code expires after five minutes. The 3DS continues automatically after confi
 
 ### Controls
 
+#### Sign-in
+
 | Button | Action |
 | --- | --- |
-| D-pad / Circle Pad up/down | Select a section or track |
-| Left / right in a track list | Move 6 tracks backward / forward |
-| A | Open / play / phone sign-in / edit token |
-| X | Pause / token / artist from album / delete download |
-| Touch DL | Download the current track in the background |
-| L / R | Previous / next track |
-| Y | Refresh section / phone sign-in / like the current track |
-| L on sign-in screen | Standalone OAuth token sign-in |
-| B | Main menu / account / back |
+| A / Y | Phone sign-in at `ya.ru/device` |
+| L | Standalone OAuth token sign-in |
+| A on token screen | Open the keyboard and edit the token |
+| X on token screen | Confirm sign-in |
+| B | Go back or open downloads without an account |
+
+#### Main menu and lists
+
+| Button | Action |
+| --- | --- |
+| Up / down | Select a section, playlist, album or track |
+| Left / right in track lists | Move 6 positions backward / forward |
+| A | Open a section, playlist, album or popular-track list |
+| Y | Refresh the current section |
+| B | Return to the previous section or main menu |
+
+#### Playback
+
+| Button | Action |
+| --- | --- |
+| A | Play the selected track |
+| X | Pause / resume |
+| L / R | Previous / next track; at the end of a My Wave batch, request more tracks |
+| Y | Like or unlike the current track |
+| Touch **DL** | Download the current track to SD in the background |
+| B | Stop playback and go back |
+
+#### Albums and artists
+
+| Button | Action |
+| --- | --- |
+| A on an album | Open album tracks |
+| X on an album | Open the artist page |
+| L / R on an artist page | Switch between popular tracks and albums |
+| A on an artist page | Open the selected album or popular-track list |
+
+#### My Wave settings
+
+| Button | Action |
+| --- | --- |
+| Up / down | Select mood, diversity or language |
+| Left / right | Change the value |
+| A | Save settings and reset the current Rotor session |
+| B | Leave without saving |
+
+#### Downloads and help
+
+| Button | Action |
+| --- | --- |
+| A on a download | Play the local MP3 without networking |
+| X on a download | Delete the MP3 and metadata from SD |
+| L / R in help | Switch between the three control pages |
+| B | Back |
+
+#### Global buttons
+
+| Button | Action |
+| --- | --- |
 | SELECT | Switch between Russian and English |
-| START | Exit |
+| START | Exit the application |
 
 ### Security
 

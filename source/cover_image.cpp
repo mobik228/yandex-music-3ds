@@ -55,7 +55,7 @@ bool CoverImage::load(const Track& track) {
 
     std::string path = track.coverUri;
     const size_t marker = path.find("%%");
-    if (marker != std::string::npos) path.replace(marker, 2, "256x256");
+    if (marker != std::string::npos) path.replace(marker, 2, "200x200");
     const std::string url = path.compare(0, 4, "http") == 0 ? path : "https://" + path;
     const Network::Response response = Network::get(url);
     if (!response.ok() || response.body.empty()) return false;

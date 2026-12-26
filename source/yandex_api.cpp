@@ -490,7 +490,7 @@ bool YandexApi::searchTracks(const std::string& query, std::vector<Track>& track
 }
 
 bool YandexApi::loadPlaylists(std::vector<Playlist>& playlists, std::string& error) {
-    const Network::Response response = Network::get(std::string(API_BASE) + "/users/" + m_accountUid + "/playlists", {
+    const Network::Response response = Network::get(std::string(API_BASE) + "/users/" + m_accountUid + "/playlists/list", {
         {"Authorization", "OAuth " + m_token}, {"Accept-Language", m_language},
     });
     if (!response.ok()) {
