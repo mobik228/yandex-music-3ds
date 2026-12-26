@@ -106,10 +106,9 @@ SD:/
 
 | Кнопка | Действие |
 | --- | --- |
-| A | Воспроизвести выбранный трек |
-| X | Пауза / продолжить |
-| L / R | Предыдущий / следующий трек; на последнем элементе Волны загружается новая партия |
-| Y | Добавить или снять лайк у текущего трека |
+| A | Воспроизвести выбранный трек; повторное A ставит или снимает паузу |
+| X | Пауза / продолжить — дополнительная кнопка |
+| Y | Поставить или снять лайк у текущего трека |
 | Касание **DL** | Скачать текущий трек на SD в фоне |
 | B | Остановить трек и вернуться назад |
 
@@ -280,9 +279,8 @@ The code expires after five minutes. The 3DS continues automatically after confi
 
 | Button | Action |
 | --- | --- |
-| A | Play the selected track |
-| X | Pause / resume |
-| L / R | Previous / next track; at the end of a My Wave batch, request more tracks |
+| A | Play the selected track; press A again to pause or resume |
+| X | Pause / resume — additional shortcut |
 | Y | Like or unlike the current track |
 | Touch **DL** | Download the current track to SD in the background |
 | B | Stop playback and go back |

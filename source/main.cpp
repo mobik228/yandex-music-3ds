@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <map>
+#include <memory>
 #include <string>
 #include <sys/stat.h>
 #include <vector>
@@ -23,8 +25,6 @@ constexpr u32 MUTED = C2D_Color32(0xa8, 0xa8, 0xb2, 0xff);
 constexpr const char* SESSION_PATH = "sdmc:/3ds/yandex-music/session.dat";
 constexpr const char* LANGUAGE_PATH = "sdmc:/3ds/yandex-music/language.txt";
 std::string g_listTitle;
-CoverImage g_cover;
-std::string g_coverTrack;
 OfflineStore g_offline;
 bool g_offlineView = false;
 
@@ -130,6 +130,38 @@ std::string inputText(const std::string& initial, const std::string& hint, bool 
     memset(output, 0, sizeof(output));
     return result;
 }
+
+class CoverCache {
+public:
+    const CoverImage* get(const Track& track) {
+        const std::string key = track.id.empty() ? track.coverUri : track.id;
+        if (key.empty()) return nullptr;
+        auto found = m_items.find(key);
+        if (found != m_items.end()) return found->second.get();
+
+        std::unique_ptr<CoverImage> image(new CoverImage());
+        image->load(track);
+        CoverImage* result = image.get();
+        m_items[key] = std::move(image);
+        m_order.push_back(key);
+        if (m_order.size() > 8) {
+            m_items.erase(m_order.front());
+            m_order.erase(m_order.begin());
+        }
+        return result;
+    }
+
+    void clear() {
+        m_items.clear();
+        m_order.clear();
+    }
+
+private:
+    std::map<std::string, std::unique_ptr<CoverImage>> m_items;
+    std::vector<std::string> m_order;
+};
+
+CoverCache g_covers;
 
 std::string formatTime(int seconds) {
     if (seconds < 0) seconds = 0;
@@ -272,12 +304,12 @@ void renderItems(Ui& ui, const std::string& title, const std::vector<std::string
 
 void renderHelp(Ui& ui, int page, const std::string& status, Language language) {
     static const char* russianTop[3] = {
-        "A — играть / выбрать\nX — пауза / продолжить\nL / R — предыдущий / следующий\nY — лайк текущего трека\nDL касанием — скачать трек",
+        "A — играть / пауза\nY — поставить или снять лайк\nDL касанием — скачать трек\nB — остановить и вернуться\n↑↓ / ←→ — выбор трека",
         "A / Y — вход через телефон\nL — вход по OAuth-токену\nB — загрузки или назад\nSELECT — русский / английский\nSTART — выход",
         "A — открыть раздел\nY — обновить список\nX — исполнитель / удалить загрузку\nB — назад\nL / R — вкладки исполнителя"
     };
     static const char* englishTop[3] = {
-        "A — play / select\nX — pause / resume\nL / R — previous / next track\nY — like the current track\nTouch DL — download track",
+        "A — play / pause\nY — like or unlike the track\nTouch DL — download track\nB — stop and go back\nArrows — select tracks",
         "A / Y — phone sign-in\nL — OAuth token sign-in\nB — downloads or back\nSELECT — Russian / English\nSTART — exit",
         "A — open section\nY — refresh list\nX — artist / delete download\nB — back\nL / R — artist tabs"
     };
@@ -315,12 +347,9 @@ void render(Ui& ui, const std::vector<Track>& tracks, int selected, int scroll,
 
     if (nowPlaying >= 0 && nowPlaying < static_cast<int>(tracks.size())) {
         const Track& track = tracks[nowPlaying];
-        if (g_coverTrack != track.id) {
-            g_coverTrack = track.id;
-            g_cover.load(track);
-        }
-        if (g_cover.available()) g_cover.draw(12, 58);
-        const float textX = g_cover.available() ? 152.0f : 12.0f;
+        const CoverImage* cover = g_covers.get(track);
+        if (cover && cover->available()) cover->draw(12, 58);
+        const float textX = cover && cover->available() ? 152.0f : 12.0f;
         ui.text(textX, 62, 0.55f, ACCENT, track.title);
         ui.text(textX, 91, 0.45f, TEXT, track.artist);
         const std::string state = player.paused() ? tr(language, "Пауза", "Paused") :
@@ -338,10 +367,13 @@ void render(Ui& ui, const std::vector<Track>& tracks, int selected, int scroll,
             std::to_string(player.bufferedBytes() / 1024) + tr(language, " КБ", " KB"));
     } else if (!tracks.empty() && selected < static_cast<int>(tracks.size())) {
         const Track& track = tracks[selected];
-        ui.text(12, 72, 0.62f, ACCENT, track.title);
-        ui.text(12, 104, 0.5f, TEXT, track.artist);
-        ui.text(12, 135, 0.45f, MUTED, formatTime(track.durationSeconds));
-        ui.text(12, 171, 0.45f, MUTED, tr(language, "A — начать воспроизведение", "A — start playback"));
+        const CoverImage* cover = g_covers.get(track);
+        if (cover && cover->available()) cover->draw(12, 58);
+        const float textX = cover && cover->available() ? 152.0f : 12.0f;
+        ui.text(textX, 62, 0.55f, ACCENT, track.title);
+        ui.text(textX, 94, 0.45f, TEXT, track.artist);
+        ui.text(textX, 125, 0.43f, MUTED, formatTime(track.durationSeconds));
+        ui.text(textX, 158, 0.4f, MUTED, tr(language, "A — начать воспроизведение", "A — start playback"));
     } else {
         ui.text(12, 75, 0.5f, TEXT, tr(language, "Нет треков для отображения", "No tracks to display"));
         ui.text(12, 110, 0.4f, MUTED, tr(language, "B — вход в аккаунт", "B — account sign-in"));
@@ -364,7 +396,7 @@ void render(Ui& ui, const std::vector<Track>& tracks, int selected, int scroll,
                 std::to_string(index + 1) + ". " + track.title);
         ui.text(18, y + 13, 0.34f, MUTED, track.artist);
     }
-    ui.text(8, 211, 0.35f, MUTED, tr(language, "A Играть  X Пауза  L/R Трек", "A Play  X Pause  L/R Track"));
+    ui.text(8, 211, 0.35f, MUTED, tr(language, "A Играть/Пауза  Y Лайк  DL Скачать", "A Play/Pause  Y Like  DL Download"));
     const std::string controls = g_offlineView ? tr(language, "A Играть X Удалить B Назад START Выход", "A Play X Delete B Back START Exit") :
         tr(language, "Y Обновить B Назад SELECT English START Выход", "Y Refresh B Back SELECT Русский START Exit");
     ui.text(8, 225, 0.31f, MUTED, controls);
@@ -972,13 +1004,11 @@ int main() {
                 if (selected < scroll) scroll = selected;
                 if (selected >= scroll + 6) scroll = selected - 5;
 
-                if (down & KEY_A) playTrack(selected);
-                if (down & KEY_X) player.togglePause();
-                if (down & KEY_L) playTrack((nowPlaying >= 0 ? nowPlaying : selected) - 1);
-                if (down & KEY_R) {
-                    if (nowPlaying >= 0) advanceTrack();
-                    else playTrack(selected + 1);
+                if (down & KEY_A) {
+                    if (selected == nowPlaying && player.active()) player.togglePause();
+                    else playTrack(selected);
                 }
+                if (down & KEY_X) player.togglePause();
             }
             if (((down & KEY_ZR) || downloadTouch) && !g_offlineView && nowPlaying >= 0 &&
                 nowPlaying < static_cast<int>(tracks.size()) && player.active()) {
@@ -1132,7 +1162,7 @@ int main() {
     player.stop();
     Network::shutdown();
     if (romfsReady) romfsExit();
-    g_cover.clear();
+    g_covers.clear();
     C2D_TextBufDelete(ui.textBuffer);
     C2D_Fini();
     C3D_Fini();

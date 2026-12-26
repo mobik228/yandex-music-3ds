@@ -25,7 +25,7 @@ void jpegErrorExit(j_common_ptr info) {
 }
 
 uint32_t mortonOffset(int x, int y) {
-    return static_cast<uint32_t>((((x >> 3) * (TEXTURE_SIZE >> 3) + (y >> 3)) << 6) +
+    return static_cast<uint32_t>((((y >> 3) * (TEXTURE_SIZE >> 3) + (x >> 3)) << 6) +
         ((y & 1) | ((x & 1) << 1) | ((y & 2) << 1) |
          ((x & 2) << 2) | ((y & 4) << 2) | ((x & 4) << 3)));
 }
@@ -112,7 +112,7 @@ bool CoverImage::load(const Track& track) {
         for (int x = 0; x < TEXTURE_SIZE; ++x) {
             const int sourceX = std::min(width - 1, x * width / TEXTURE_SIZE);
             const uint8_t* pixel = pixels.data() + (static_cast<size_t>(sourceY) * width + sourceX) * 3;
-            output[mortonOffset(x, y)] = 0xff000000u | (pixel[2] << 16) | (pixel[1] << 8) | pixel[0];
+            output[mortonOffset(x, y)] = (pixel[0] << 24) | (pixel[1] << 16) | (pixel[2] << 8) | 0xffu;
         }
     }
     DSP_FlushDataCache(m_tex->data, TEXTURE_SIZE * TEXTURE_SIZE * sizeof(uint32_t));
